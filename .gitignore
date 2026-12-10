@@ -1,0 +1,23 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+
+# IntelliJ
+.idea/
+*.iml
+
+# Local config
+local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# JVM crash logs
+hs_err_pid*
+replay_pid*
+*.log
+
+# Engine binaries are downloaded by the user, never committed
+*.exe

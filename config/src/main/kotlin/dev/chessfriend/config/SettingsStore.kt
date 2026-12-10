@@ -1,0 +1,150 @@
+package dev.chessfriend.config
+
+import dev.chessfriend.llm.ProviderKind
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Base64
+
+/** Encrypts API keys at rest. On Windows: DPAPI, tied to the user account. */
+interface SecretCodec {
+    fun encode(text: String): String
+    fun decode(data: String): String
+}
+
+/**
+ * Loads and saves [AppSettings] as `settings.json` in [dir].
+ *
+ * Following red-ledger: API keys go to a separate `api-keys.json`, encrypted
+ * with [codec] when there is one, and `settings.json` holds them blank. A key
+ * written as `${env:NAME}` stays in `settings.json` as written and is read
+ * from the environment at use. Writes are atomic (temp file + rename), and a
+ * corrupt settings file is copied aside rather than lost.
+ */
+class SettingsStore(
+    private val dir: File,
+    private val codec: SecretCodec? = Dpapi.codecOrNull(),
+    private val env: (String) -> String? = System::getenv,
+) {
+    private val settingsFile = File(dir, "settings.json")
+    private val keysFile = File(dir, "api-keys.json")
+
+    val keysEncrypted: Boolean get() = codec != null
+
+    fun load(): AppSettings {
+        dir.mkdirs()
+        var settings = if (settingsFile.isFile) {
+            try {
+                json.decodeFromString<AppSettings>(settingsFile.readText())
+            } catch (e: Exception) {
+                val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                settingsFile.copyTo(File(dir, "settings.corrupt-$stamp.json"), overwrite = true)
+                AppSettings()
+            }
+        } else AppSettings()
+
+        // Merge stored keys into blank fields.
+        val keys = readKeys()
+        if (keys.isNotEmpty()) {
+            var providers = settings.provider
+            for (kind in ProviderKind.entries) {
+                val stored = keys[kind.name] ?: continue
+                val profile = providers.profile(kind)
+                if (profile.apiKey.isBlank()) providers = providers.withProfile(kind, profile.copy(apiKey = stored))
+            }
+            settings = settings.copy(provider = providers)
+        }
+        return settings.sanitized()
+    }
+
+    fun save(settings: AppSettings): AppSettings {
+        val clean = settings.sanitized()
+        val codec = codec
+        dir.mkdirs()
+        if (codec != null) {
+            val secrets = mutableMapOf<String, String>()
+            var onDisk = clean.provider
+            for (kind in ProviderKind.entries) {
+                val key = clean.provider.profile(kind).apiKey
+                if (key.isBlank() || isReference(key)) continue
+                secrets[kind.name] = key
+                onDisk = onDisk.withProfile(kind, onDisk.profile(kind).copy(apiKey = ""))
+            }
+            // Keys first: if the settings write then fails, the old file still has them.
+            writeAtomic(keysFile, json.encodeToString(KeyFile(encrypted = true, data = codec.encode(json.encodeToString(secrets)))))
+            writeAtomic(settingsFile, json.encodeToString(clean.copy(provider = onDisk)))
+        } else {
+            writeAtomic(settingsFile, json.encodeToString(clean))
+        }
+        return clean
+    }
+
+    /** The key to send: `${env:NAME}` references resolved, blank when unset. */
+    fun resolveKey(raw: String): String {
+        val match = REFERENCE.matchEntire(raw.trim()) ?: return raw.trim()
+        return env(match.groupValues[1])?.trim().orEmpty()
+    }
+
+    private fun readKeys(): Map<String, String> {
+        val codec = codec
+        if (codec == null || !keysFile.isFile) return emptyMap()
+        return runCatching {
+            val file = json.decodeFromString<KeyFile>(keysFile.readText())
+            json.decodeFromString<Map<String, String>>(codec.decode(file.data))
+        }.getOrDefault(emptyMap())
+    }
+
+    @Serializable
+    private data class KeyFile(val encrypted: Boolean, val data: String)
+
+    companion object {
+        private val REFERENCE = Regex("""\$\{env:([A-Za-z_][A-Za-z0-9_]*)}""")
+
+        fun isReference(value: String): Boolean = value.contains("\${")
+
+        internal val json = Json {
+            prettyPrint = true
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            coerceInputValues = true
+            explicitNulls = false
+        }
+
+        internal fun writeAtomic(file: File, content: String) {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(content)
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.io.IOException) {
+                // Windows refuses to replace a file another process holds open (antivirus, sync clients).
+                file.writeText(content)
+                tmp.delete()
+            }
+        }
+    }
+}
+
+/** Windows DPAPI through JNA. */
+object Dpapi {
+    fun codecOrNull(): SecretCodec? {
+        if (!System.getProperty("os.name").lowercase().contains("win")) return null
+        return runCatching {
+            val codec = object : SecretCodec {
+                override fun encode(text: String): String =
+                    Base64.getEncoder().encodeToString(com.sun.jna.platform.win32.Crypt32Util.cryptProtectData(text.toByteArray()))
+
+                override fun decode(data: String): String =
+                    String(com.sun.jna.platform.win32.Crypt32Util.cryptUnprotectData(Base64.getDecoder().decode(data)))
+            }
+            check(codec.decode(codec.encode("probe")) == "probe")
+            codec
+        }.getOrNull()
+    }
+}

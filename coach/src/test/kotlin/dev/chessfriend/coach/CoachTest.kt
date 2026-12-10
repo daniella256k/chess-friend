@@ -1,0 +1,100 @@
+package dev.chessfriend.coach
+
+import dev.chessfriend.analysis.Analyzer
+import dev.chessfriend.core.Color
+import dev.chessfriend.core.Game
+import dev.chessfriend.llm.ChatRequest
+import dev.chessfriend.llm.LlmEvent
+import dev.chessfriend.llm.LlmProvider
+import dev.chessfriend.llm.ModelInfo
+import dev.chessfriend.llm.ProviderKind
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private class EchoProvider : LlmProvider {
+    val requests = mutableListOf<ChatRequest>()
+    override val kind = ProviderKind.CUSTOM
+    override fun stream(request: ChatRequest): Flow<LlmEvent> {
+        requests += request
+        return flowOf(LlmEvent.Text("Nice move."), LlmEvent.Finished("stop"))
+    }
+    override suspend fun listModels() = emptyList<ModelInfo>()
+}
+
+class CoachTest {
+    private val prompts = CoachPrompts(
+        system = "You are a coach.",
+        moveReview = "Review {{move}}.\n<brief>\n{{brief}}\n</brief>",
+        moveAndReplyReview = "Review {{move}} and {{reply}}.\n<brief>\n{{brief}}\n</brief>",
+        positionReview = "Look.\n<brief>\n{{brief}}\n</brief>",
+        question = "{{question}}\n<brief>\n{{brief}}\n</brief>",
+    )
+
+    @Test
+    fun `template renders and leaves unknown placeholders`() {
+        assertEquals("a 1 {{b}}", PromptTemplate.render("a {{ x }} {{b}}", mapOf("x" to "1")))
+    }
+
+    @Test
+    fun `brief contains the facts without an engine`() = runTest {
+        val game = Game()
+        listOf("e2e4", "e7e5", "g1f3").forEach { game.play(it) }
+        val analyzer = Analyzer(null)
+        val insight = analyzer.move(game.lastMove!!)
+        val brief = BriefBuilder().build(
+            BriefInput(Color.WHITE, game.moves, game.startFen, analyzer.position(game.position.fen), insight)
+        )
+        assertContains(brief, "Moves: 1. e4 e5 2. Nf3")
+        assertContains(brief, "2. Nf3 by the student")
+        assertContains(brief, "Black to move")
+        assertContains(brief, "No engine evaluation available")
+        assertContains(brief, "Before 2. Nf3:")
+        assertContains(brief, "White: Ke1")
+    }
+
+    @Test
+    fun `brief covers the opponent reply and numbers lines`() = runTest {
+        val game = Game()
+        val mine = game.play("e2e4")!!
+        val reply = game.play("c7c5")!!
+        val analyzer = Analyzer(null)
+        val brief = BriefBuilder().build(
+            BriefInput(
+                Color.WHITE, game.moves, game.startFen, analyzer.position(game.position.fen),
+                analyzer.move(mine), analyzer.move(reply), opponent = "Stockfish limited to about 1500 Elo",
+            )
+        )
+        assertContains(brief, "## Opponent's reply: 1... c5")
+        assertContains(brief, "1... c5 by the opponent")
+        assertContains(brief, "Stockfish limited to about 1500 Elo")
+    }
+
+    @Test
+    fun `reply review uses the reply template`() = runTest {
+        val provider = EchoProvider()
+        val session = CoachSession(provider, prompts, CoachSettings(model = "m"))
+        session.reviewMove("B", "1. e4", "White", "1... c5").toList()
+        assertContains(provider.requests.single().messages.last().content, "Review 1. e4 and 1... c5.")
+    }
+
+    @Test
+    fun `session keeps history with briefs omitted`() = runTest {
+        val provider = EchoProvider()
+        val session = CoachSession(provider, prompts, CoachSettings(model = "m"))
+        session.reviewMove("BIG BRIEF", "e4", "White").toList()
+        session.question("BRIEF 2", "Why?", "White").toList()
+
+        val second = provider.requests[1].messages
+        assertEquals("You are a coach.", second.first().content)
+        assertTrue(second[1].content.contains("(earlier position, omitted)"))
+        assertTrue("BIG BRIEF" !in second[1].content)
+        assertEquals("Nice move.", second[2].content)
+        assertContains(second.last().content, "BRIEF 2")
+    }
+}

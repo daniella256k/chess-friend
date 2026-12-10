@@ -1,0 +1,350 @@
+package dev.chessfriend.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.m3.Markdown
+import dev.chessfriend.app.AppController
+import dev.chessfriend.app.CoachEntry
+import dev.chessfriend.app.EntryKind
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CoachPanel(controller: AppController, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        CoachHeader(controller, onOpenSettings)
+        Spacer(Modifier.height(8.dp))
+
+        val entries = controller.coachEntries
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries)
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            OutlinedButton(onClick = controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy) { Text("Review last move", maxLines = 1) }
+            OutlinedButton(onClick = controller::reviewPosition, enabled = !controller.coachBusy) { Text("Assess position", maxLines = 1) }
+            if (controller.coachBusy) TextButton(onClick = controller::stopCoach) { Text("Stop", maxLines = 1) }
+            else TextButton(onClick = controller::clearChat, enabled = entries.isNotEmpty()) { Text("Clear chat", maxLines = 1) }
+        }
+        Spacer(Modifier.height(6.dp))
+        QuestionInput(onSend = controller::ask)
+    }
+}
+
+/**
+ * The chat. A plain scrolling column (not lazy): pixel-smooth wheel
+ * scrolling, and card heights never get re-guessed mid-scroll.
+ *
+ * It follows new text only while you're at the bottom; scroll up and it
+ * stays put, with a button to jump back down. Only the latest turn is open:
+ * older cards collapse to one line and open on click.
+ */
+@Composable
+private fun ChatList(entries: List<CoachEntry>) {
+    val scroll = rememberScrollState()
+    var follow by remember { mutableStateOf(true) }
+    val opened = remember { mutableStateMapOf<Long, Boolean>() }
+
+    // The latest turn: the last card, plus the question it answers.
+    val latestStart = when {
+        entries.size >= 2 && entries.last().kind == EntryKind.ANSWER && entries[entries.lastIndex - 1].kind == EntryKind.QUESTION -> entries.lastIndex - 1
+        else -> entries.lastIndex
+    }
+
+    // Scrolling up stops following; reaching the bottom again resumes it.
+    LaunchedEffect(scroll) {
+        var last = scroll.value
+        snapshotFlow { scroll.value }.collect { v ->
+            if (v < last) follow = false
+            if (v >= scroll.maxValue - 32) follow = true
+            last = v
+        }
+    }
+    // Content grew (streaming text, new card): stay pinned to the bottom when following.
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.maxValue }.collect { max -> if (follow) scroll.scrollTo(max) }
+    }
+    // A new card always brings you to it.
+    LaunchedEffect(entries.size) {
+        follow = true
+        scroll.scrollTo(scroll.maxValue)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            entries.forEachIndexed { index, entry ->
+                key(entry.id) {
+                    val open = opened[entry.id] ?: (index >= latestStart || entry.streaming)
+                    if (open) EntryCard(entry, onCollapse = if (index < latestStart) ({ opened[entry.id] = false }) else null)
+                    else CollapsedCard(entry) { opened[entry.id] = true }
+                }
+            }
+        }
+        VerticalScrollbar(
+            rememberScrollbarAdapter(scroll),
+            Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+        )
+        if (!follow) {
+            val scope = rememberCoroutineScope()
+            SmallFloatingActionButton(
+                onClick = { follow = true; scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            ) { Text("Jump to latest", Modifier.padding(horizontal = 12.dp), fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
+    // Settings never moves: everything else shares what's left and truncates.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Coach", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            PersonaPicker(controller)
+            val model = controller.settings.activeProfile.model.ifBlank { "no model selected" }
+            Text(
+                "${controller.settings.provider.active.displayName}: $model",
+                Modifier.padding(start = 12.dp),
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onOpenSettings) { Text("Settings", maxLines = 1) }
+    }
+}
+
+@Composable
+private fun PersonaPicker(controller: AppController) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { controller.reloadPrompts(); open = true }) {
+            Text("Persona: ${controller.settings.coach.systemPrompt}")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            controller.personas.forEach { name ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { open = false; controller.selectPersona(name) })
+            }
+            DropdownMenuItem(
+                text = { Text("Open prompts folder", fontStyle = FontStyle.Italic) },
+                onClick = { open = false; openFolder(controller.promptsDir) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyCoach(controller: AppController) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Make a move and I'll talk you through it.", fontSize = 16.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (controller.settings.coach.autoReview) "Each of your moves gets reviewed automatically." else "Auto-review is off: use the buttons below.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+        )
+        controller.configProblem()?.let {
+            Spacer(Modifier.height(16.dp))
+            Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        }
+    }
+}
+
+private val cardShape = RoundedCornerShape(10.dp)
+
+@Composable
+private fun cardColor(entry: CoachEntry) =
+    if (entry.kind == EntryKind.QUESTION) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer
+
+/** A one-line stand-in for an older message: title, verdict and the start of the text. */
+@Composable
+private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(cardShape)
+            .background(cardColor(entry))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(entry.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        entry.classification?.let { Spacer(Modifier.width(6.dp)); ClassChip(it) }
+        Spacer(Modifier.width(8.dp))
+        val preview = entry.error ?: entry.text.lineSequence().map { it.trim().trim('*', '#', '-', ' ') }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        Text(
+            preview, Modifier.weight(1f),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("Show", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ClassChip(c: dev.chessfriend.analysis.MoveClass) {
+    Text(
+        c.label + (if (c.symbol.isNotEmpty()) " ${c.symbol}" else ""),
+        Modifier.background(Palette.forClass(c).copy(alpha = 0.18f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+        color = Palette.forClass(c), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+    )
+}
+
+@Composable
+private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
+    val isUser = entry.kind == EntryKind.QUESTION
+    Column(
+        Modifier.fillMaxWidth()
+            .background(cardColor(entry), cardShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape)
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                entry.title, Modifier.weight(1f, fill = false),
+                fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            entry.classification?.let { Spacer(Modifier.width(8.dp)); ClassChip(it) }
+            Spacer(Modifier.weight(0.01f))
+            if (entry.streaming) {
+                Spacer(Modifier.width(8.dp))
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            }
+            onCollapse?.let {
+                Spacer(Modifier.width(8.dp))
+                Text("Hide", Modifier.clickable(onClick = it), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        if (entry.reasoning.isNotEmpty()) Collapsible("Thinking", entry.reasoning, startOpen = false, mono = false)
+
+        if (isUser) {
+            SelectionContainer { Text(entry.text) }
+        } else if (entry.text.isNotEmpty()) {
+            SelectionContainer { Markdown(content = entry.text) }
+        } else if (entry.streaming && entry.error == null) {
+            Text(entry.status ?: "Thinking", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+
+        entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        if (entry.prompt != null || entry.usage != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { entry.prompt?.let { Collapsible("What the coach saw", it, startOpen = false, mono = true) } }
+                entry.usage?.let { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: Boolean) {
+    var open by remember { mutableStateOf(startOpen) }
+    Text(
+        (if (open) "Hide " else "Show ") + label.replaceFirstChar { it.lowercase() },
+        Modifier.clickable { open = !open }.padding(vertical = 4.dp),
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (open) {
+        SelectionContainer {
+            Text(
+                body,
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background, RoundedCornerShape(6.dp)).padding(8.dp),
+                fontSize = 11.sp,
+                fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuestionInput(onSend: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    fun send() { if (text.isNotBlank()) { onSend(text); text = "" } }
+    Row(verticalAlignment = Alignment.Bottom) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 160.dp).onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && !e.isShiftPressed) { send(); true } else false
+            },
+            placeholder = { Text("Ask the coach anything", maxLines = 1) },
+        )
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = ::send, enabled = text.isNotBlank(), modifier = Modifier.height(56.dp)) { Text("Ask") }
+    }
+}
+
+fun openFolder(dir: java.io.File) {
+    runCatching { dir.mkdirs(); java.awt.Desktop.getDesktop().open(dir) }
+}
+

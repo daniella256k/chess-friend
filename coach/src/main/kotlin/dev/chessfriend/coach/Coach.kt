@@ -1,0 +1,108 @@
+package dev.chessfriend.coach
+
+import dev.chessfriend.llm.ChatMessage
+import dev.chessfriend.llm.ChatRequest
+import dev.chessfriend.llm.GenerationOptions
+import dev.chessfriend.llm.LlmEvent
+import dev.chessfriend.llm.LlmProvider
+import dev.chessfriend.llm.Role
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+
+/** `{{name}}` substitution. Unknown placeholders are left as written, so typos are visible. */
+object PromptTemplate {
+    private val pattern = Regex("""\{\{\s*([a-zA-Z0-9_]+)\s*}}""")
+
+    fun render(template: String, vars: Map<String, String>): String =
+        pattern.replace(template) { m -> vars[m.groupValues[1]] ?: m.value }
+}
+
+/** The text files that shape the coach. Loaded from disk by the config module. */
+data class CoachPrompts(
+    /** The selected system prompt (persona). */
+    val system: String,
+    /** User message for a move review. Placeholders: {{brief}}, {{move}}, {{player}}. */
+    val moveReview: String,
+    /** User message for a move plus the opponent's reply. Placeholders: {{brief}}, {{move}}, {{reply}}, {{player}}. */
+    val moveAndReplyReview: String,
+    /** User message for a whole-position look. Placeholders: {{brief}}, {{player}}. */
+    val positionReview: String,
+    /** User message for a follow-up question. Placeholders: {{brief}}, {{question}}, {{player}}. */
+    val question: String,
+)
+
+data class CoachSettings(
+    val model: String,
+    val generation: GenerationOptions = GenerationOptions(),
+    /** Prior user/assistant messages sent with each request (oldest dropped first). */
+    val historyMessages: Int = 8,
+)
+
+/**
+ * The conversation with the coach. Each turn's user message embeds a fresh
+ * brief, so the model always has the current facts; earlier turns are kept
+ * (trimmed) for continuity, and only their text is resent.
+ */
+class CoachSession(
+    var provider: LlmProvider,
+    var prompts: CoachPrompts,
+    var settings: CoachSettings,
+) {
+    private val history = mutableListOf<ChatMessage>()
+
+    val messages: List<ChatMessage> get() = history
+
+    fun clear() = history.clear()
+
+    /** Reviews the student's move, and the opponent's reply when [replySan] is given. */
+    fun reviewMove(brief: String, moveSan: String, player: String, replySan: String? = null): Flow<LlmEvent> {
+        val template = if (replySan != null) prompts.moveAndReplyReview else prompts.moveReview
+        val vars = mapOf("brief" to brief, "move" to moveSan, "player" to player, "reply" to (replySan ?: ""))
+        return ask(PromptTemplate.render(template, vars))
+    }
+
+    fun reviewPosition(brief: String, player: String): Flow<LlmEvent> =
+        ask(PromptTemplate.render(prompts.positionReview, mapOf("brief" to brief, "player" to player)))
+
+    fun question(brief: String, question: String, player: String): Flow<LlmEvent> =
+        ask(PromptTemplate.render(prompts.question, mapOf("brief" to brief, "question" to question, "player" to player)))
+
+    /** Builds the request that [ask] would send, for inspection ("show prompt" in the UI, tests). */
+    fun requestFor(userMessage: String): ChatRequest {
+        val trimmed = history.takeLast(settings.historyMessages.coerceAtLeast(0))
+            // never start on an assistant message
+            .dropWhile { it.role == Role.ASSISTANT }
+        return ChatRequest(
+            model = settings.model,
+            messages = listOf(ChatMessage.system(prompts.system)) + trimmed + ChatMessage.user(userMessage),
+            options = settings.generation,
+        )
+    }
+
+    /**
+     * Sends [userMessage]. The exchange joins the history when the reply
+     * finishes (or stops early with some text), so a failed request leaves no
+     * dangling question behind.
+     */
+    private fun ask(userMessage: String): Flow<LlmEvent> {
+        val request = requestFor(userMessage)
+        val reply = StringBuilder()
+        return provider.stream(request)
+            .onEach { if (it is LlmEvent.Text) reply.append(it.delta) }
+            .onCompletion { error ->
+                if (reply.isNotEmpty() || error == null) {
+                    history += ChatMessage.user(compactForHistory(userMessage))
+                    history += ChatMessage.assistant(reply.toString())
+                }
+            }
+    }
+
+    /**
+     * Old briefs are large and stale; history keeps only the part of a user
+     * message outside the brief section. The template marks it with
+     * `<brief>...</brief>` tags when it wants this.
+     */
+    private fun compactForHistory(message: String): String =
+        message.replace(Regex("<brief>.*?</brief>", RegexOption.DOT_MATCHES_ALL), "<brief>(earlier position, omitted)</brief>")
+}
