@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.unit.Density
@@ -42,6 +43,14 @@ actual fun plainTextClip(text: String): ClipEntry = ClipEntry(ClipData.newPlainT
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
+
+actual fun loadLogo(density: Density): Painter {
+    val stream = SimpleSvgPainter::class.java.classLoader?.getResourceAsStream("logo/logo.png") ?: error("Missing logo/logo.png")
+    val bitmap = stream.use { android.graphics.BitmapFactory.decodeStream(it) }
+    return androidx.compose.ui.graphics.painter.BitmapPainter(bitmap.asImageBitmap())
+}
+
+actual val environmentKeys: Boolean = false
 
 actual val secretStorageName: String = "Android Keystore"
 

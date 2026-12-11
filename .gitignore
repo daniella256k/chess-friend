@@ -21,3 +21,8 @@ replay_pid*
 
 # Engine binaries are downloaded by the user, never committed
 *.exe
+
+# Signing keys live in ~/.chess-friend-keys, never in the repo; these catch a stray copy
+*.jks
+*.keystore
+signing.properties

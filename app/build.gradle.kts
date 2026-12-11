@@ -21,7 +21,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "Chess Friend"
-            packageVersion = "0.1.0"
+            packageVersion = providers.gradleProperty("chessfriend.version").get()
             licenseFile.set(rootProject.file("LICENSE"))
         }
     }
@@ -56,6 +56,6 @@ tasks.register<JavaExec>("androidIcons") {
     group = "build"
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("dev.chessfriend.app.RenderAndroidIconsKt")
-    args(rootProject.file("androidApp/src/main/res").absolutePath)
+    args(rootProject.file("androidApp/src/main/res").absolutePath, rootProject.file("ui/src/androidMain/resources/logo/logo.png").absolutePath)
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }

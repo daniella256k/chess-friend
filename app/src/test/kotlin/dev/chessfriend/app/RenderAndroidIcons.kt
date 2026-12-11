@@ -16,7 +16,7 @@ import java.io.File
 
 /**
  * Renders the logo into the Android launcher icon's foreground layer, one PNG
- * per screen density: `./gradlew :app:androidIcons`. Android has no SVG
+ * per screen density, and the logo PNG the Android About page shows: `./gradlew :app:androidIcons`. Android has no SVG
  * support, so logo.svg stays the one source and these are regenerated from it.
  *
  * An adaptive icon is 108 dp square, and launchers may crop it to a 66 dp circle;
@@ -34,6 +34,15 @@ fun main(args: Array<String>) {
             }
         }.use { scene ->
             val file = File(res, "mipmap-$name/ic_launcher_foreground.png")
+            file.parentFile.mkdirs()
+            file.writeBytes(scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            println("Wrote $file")
+        }
+    }
+    // The logo for the About page on Android, which can't draw the SVG: 64 dp at up to 4x density.
+    args.getOrNull(1)?.let { path ->
+        ImageComposeScene(256, 256, Density(1f)) { Image(logo, null, Modifier.fillMaxSize()) }.use { scene ->
+            val file = File(path)
             file.parentFile.mkdirs()
             file.writeBytes(scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes)
             println("Wrote $file")

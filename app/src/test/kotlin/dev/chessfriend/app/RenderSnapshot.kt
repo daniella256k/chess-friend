@@ -58,7 +58,7 @@ fun main(args: Array<String>) {
         }
     }
     // Each settings tab, next to the main screenshot: name-settings-N.png
-    for (tab in 0..3) {
+    for (tab in 0..4) {
         ImageComposeScene(720, 680, Density(1f)) { SettingsContent(controller, onClose = {}, initialTab = tab) }.use { scene ->
             var t = 0L
             repeat(10) { scene.render(t); t += 100_000_000L }
@@ -78,6 +78,7 @@ fun main(args: Array<String>) {
     shot("phone", 412, 915) { App(controller) }
     shot("phone-coach", 412, 915) { App(controller, phoneCoachOpen = true) }
     shot("phone-settings", 412, 915) { ChessFriendTheme { SettingsPage(controller, onClose = {}) } }
+    shot("phone-about", 412, 915) { ChessFriendTheme { SettingsPage(controller, onClose = {}, initialTab = 4) } }
     shot("phone-small", 360, 740) { App(controller) }
     shot("phone-landscape", 915, 412) { App(controller) }
     shot("tablet", 800, 1280) { App(controller) }

@@ -41,6 +41,12 @@ expect fun plainTextClip(text: String): ClipEntry
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
 
+/** The app logo (logo/logo.svg). Android can't draw that SVG, so it gets a PNG rendered from it (`:app:androidIcons`). */
+expect fun loadLogo(density: Density): Painter
+
+/** True where an API key can be read from an environment variable (desktop; a phone app has none to set). */
+expect val environmentKeys: Boolean
+
 /** What encrypts saved API keys, for the settings hint ("Windows DPAPI"). */
 expect val secretStorageName: String
 

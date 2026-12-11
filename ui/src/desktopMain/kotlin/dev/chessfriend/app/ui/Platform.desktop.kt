@@ -51,6 +51,10 @@ actual fun plainTextClip(text: String): ClipEntry = ClipEntry(java.awt.datatrans
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
 
+actual fun loadLogo(density: Density): Painter = loadResourceSvg("logo/logo.svg", density)
+
+actual val environmentKeys: Boolean = true
+
 actual val secretStorageName: String = "Windows DPAPI"
 
 actual val openFolder: ((File) -> Unit)? = { dir ->

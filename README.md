@@ -138,6 +138,38 @@ After changing the logo, regenerate the launcher icon with `.\gradlew.bat :app:a
 
 ---
 
+## 📦 Releasing the Android app
+
+Release APKs are signed with one key that lives outside the repo, in `~/.chess-friend-keys/`.
+Every release must use the same key: phones refuse an update signed with any other.
+**Back up `release.jks` and its password.** Losing either means no more updates for installed copies.
+
+**Create the key** (once; `keytool` asks for a password, which becomes the key's password)
+
+```powershell
+keytool -genkeypair -keystore "$HOME\.chess-friend-keys\release.jks" -alias chess-friend -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Chess Friend"
+```
+
+**Give the build the password**, either for one session:
+
+```powershell
+$env:CHESS_FRIEND_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host "Keystore password" -AsSecureString)).Password
+```
+
+or for good, as `keystore.password=...` in `~/.chess-friend-keys/signing.properties`.
+
+**Set the version** in `gradle.properties`: `chessfriend.version` (shown in the app and on the desktop installer) and `chessfriend.versionCode`, which must go up by one with every release.
+
+**Build the signed APK** (in `androidApp/build/outputs/apk/release/`)
+
+```powershell
+.\gradlew.bat :androidApp:assembleRelease
+```
+
+Release builds are shrunk with R8 (rules in `androidApp/proguard-rules.pro`), which can break things that only show at runtime: try each release on a phone.
+To test one on a phone that has a debug build, add `-Pchessfriend.debugSignedRelease`: it's then signed with the debug key and installs over it. Never publish that one.
+Debug builds install as a separate app, **Chess Friend Dev** (`dev.chessfriend.debug`), next to the release.
+
 ## 📜 License
 
 Copyright © 2026 daniella256k

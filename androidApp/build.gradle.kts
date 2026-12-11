@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -57,6 +58,38 @@ val bundleStockfish = tasks.register<BundleStockfish>("bundleStockfish") {
     outputDir.set(layout.buildDirectory.dir("generated/stockfish/jniLibs"))
 }
 
+/**
+ * Release signing. The key lives outside the repo, in ~/.chess-friend-keys/release.jks
+ * (see README). Its password comes from the CHESS_FRIEND_KEYSTORE_PASSWORD environment
+ * variable or, failing that, from keystore.password in ~/.chess-friend-keys/signing.properties.
+ * Every release must be signed with this same key, or phones refuse it as an update.
+ */
+val keysDir = File(System.getProperty("user.home"), ".chess-friend-keys")
+val releaseKeystore = File(keysDir, "release.jks")
+val releaseKeyAlias = "chess-friend"
+val releaseKeystorePassword: String? = System.getenv("CHESS_FRIEND_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+    ?: File(keysDir, "signing.properties").takeIf { it.isFile }
+        ?.let { f -> Properties().apply { f.inputStream().use { load(it) } }.getProperty("keystore.password") }
+        ?.takeIf { it.isNotEmpty() }
+val releaseSigningReady = releaseKeystore.isFile && releaseKeystorePassword != null
+// For testing a shrunk release build on a phone that has the debug build: signs it with the
+// debug key instead, so it installs over the debug app. Never for publishing.
+val debugSignedRelease = providers.gradleProperty("chessfriend.debugSignedRelease").isPresent
+
+// Without the key, stop with a clear message instead of quietly producing an unsigned APK.
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    val keystorePath = releaseKeystore.path
+    val ready = releaseSigningReady || debugSignedRelease
+    val hasKeystore = releaseKeystore.isFile
+    doLast {
+        if (!ready) throw GradleException(
+            if (!hasKeystore) "No release key at $keystorePath. Create it first (see README, Releasing)."
+            else "No password for $keystorePath. Set CHESS_FRIEND_KEYSTORE_PASSWORD, or keystore.password in signing.properties next to it."
+        )
+    }
+}
+tasks.configureEach { if (name == "preReleaseBuild") dependsOn(checkReleaseSigning) }
+
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(bundleStockfish, BundleStockfish::outputDir)
@@ -71,10 +104,39 @@ android {
         applicationId = "dev.chessfriend"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Both set in gradle.properties, shared with desktop.
+        versionCode = providers.gradleProperty("chessfriend.versionCode").get().toInt()
+        versionName = providers.gradleProperty("chessfriend.version").get()
         // Stockfish is only bundled for 64-bit ARM, which covers current phones.
         ndk { abiFilters += "arm64-v8a" }
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystore
+            storePassword = releaseKeystorePassword
+            keyAlias = releaseKeyAlias
+            // PKCS12 keystores (keytool's default) use one password for the store and the key.
+            keyPassword = releaseKeystorePassword
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = when {
+                debugSignedRelease -> signingConfigs.getByName("debug")
+                releaseSigningReady -> signingConfigs.getByName("release")
+                else -> null
+            }
+            // R8: drops unused code and optimises the rest. Rules for what it can't see are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            manifestPlaceholders["appLabel"] = "Chess Friend"
+        }
+        debug {
+            // A separate app, so a development build never replaces (or clashes with) the installed release.
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "Chess Friend Dev"
+        }
     }
     packaging {
         // Unpack native libraries on install, so Stockfish is a real file the app can run.

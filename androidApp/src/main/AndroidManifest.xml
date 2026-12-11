@@ -6,10 +6,11 @@
 
     <application
         android:name=".ChessFriendApp"
-        android:label="Chess Friend"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.ChessFriend">
         <activity
             android:name=".MainActivity"

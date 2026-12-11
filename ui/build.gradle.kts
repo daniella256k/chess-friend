@@ -40,5 +40,15 @@ kotlin {
     }
 }
 
+// The version as a resource both apps can read (About page). Set in gradle.properties.
+val writeVersion = tasks.register("writeVersion") {
+    val version = providers.gradleProperty("chessfriend.version")
+    val out = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", version)
+    outputs.dir(out)
+    doLast { out.get().file("chess-friend/version.txt").asFile.apply { parentFile.mkdirs() }.writeText(version.get()) }
+}
+kotlin.sourceSets.commonMain { resources.srcDir(writeVersion) }
+
 // So `gradlew test` at the root runs these too, like the other modules' tests.
 tasks.register("test") { dependsOn("desktopTest") }

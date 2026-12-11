@@ -31,6 +31,8 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,14 +63,14 @@ fun SettingsWindow(controller: AppController, onClose: () -> Unit) {
 
 /** Settings as a full-screen page with a back button, for phones. */
 @Composable
-fun SettingsPage(controller: AppController, onClose: () -> Unit) {
+fun SettingsPage(controller: AppController, onClose: () -> Unit, initialTab: Int = 0) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose, Modifier.size(48.dp)) { Icon(AppIcons.Back, "Back") }
                 Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.weight(1f)) { SettingsContent(controller, onClose) }
+            Box(Modifier.weight(1f)) { SettingsContent(controller, onClose, initialTab) }
         }
     }
 }
@@ -78,13 +80,18 @@ fun SettingsPage(controller: AppController, onClose: () -> Unit) {
 fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: Int = 0) {
     var draft by remember { mutableStateOf(controller.settings) }
     var tab by remember { mutableIntStateOf(initialTab) }
-    val tabs = listOf("Provider", "Coach", "Engine", "Play & board")
+    val tabs = listOf("Provider", "Coach", "Engine", "Play & board", "About")
 
     ChessFriendTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
-                TabRow(selectedTabIndex = tab) {
-                    tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+                BoxWithConstraints {
+                    val tabItems: @Composable () -> Unit = {
+                        tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) }) }
+                    }
+                    // Five tabs don't fit across a phone: there the row scrolls sideways.
+                    if (maxWidth < 600.dp) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) { tabItems() }
+                    else TabRow(selectedTabIndex = tab) { tabItems() }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (tab) {
@@ -92,6 +99,7 @@ fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: 
                         1 -> CoachTab(controller, draft) { draft = it }
                         2 -> EngineTab(controller, draft) { draft = it }
                         3 -> PlayTab(draft) { draft = it }
+                        4 -> AboutTab(controller)
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,8 +131,8 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
         modifier = Modifier.fillMaxWidth(),
         supportingText = {
             Text(
-                (if (controller.keysEncrypted) "Saved encrypted ($secretStorageName). " else "Saved in settings.json. ") +
-                    "Or write \${env:OPENROUTER_API_KEY} to read it from the environment.",
+                (if (controller.keysEncrypted) "Saved encrypted ($secretStorageName)." else "Saved in settings.json.") +
+                    if (environmentKeys) " Or write \${env:OPENROUTER_API_KEY} to read it from the environment." else "",
             )
         },
     )
