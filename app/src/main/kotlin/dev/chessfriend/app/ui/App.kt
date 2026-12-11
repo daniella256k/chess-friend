@@ -134,7 +134,6 @@ private fun GameControls(controller: AppController) {
     val play = controller.settings.play
     val hasMoves = controller.board.moves.isNotEmpty()
     ShrinkRow(Modifier.fillMaxWidth()) {
-        RowButton("New Game", controller::newGame)
         RowButton("Undo", controller::undo, enabled = hasMoves)
         RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
         // Play-mode toggles: filled when on, outlined when off.
@@ -149,6 +148,7 @@ private fun GameControls(controller: AppController) {
             controller::swapSide,
             style = RowButtonStyle.Tonal,
         )
+        RowButton("New Game", controller::newGame)
     }
 }
 
