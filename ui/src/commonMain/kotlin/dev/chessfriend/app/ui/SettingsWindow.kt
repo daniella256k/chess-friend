@@ -217,6 +217,7 @@ private fun PlayTab(s: AppSettings, set: (AppSettings) -> Unit) {
     Toggle("Coordinates", b.showCoordinates) { set(s.copy(board = b.copy(showCoordinates = it))) }
     Toggle("Show legal moves", b.showLegalMoves) { set(s.copy(board = b.copy(showLegalMoves = it))) }
     Toggle("Eval bar", b.showEvalBar) { set(s.copy(board = b.copy(showEvalBar = it))) }
+    Toggle("Move sound", b.moveSound) { set(s.copy(board = b.copy(moveSound = it))) }
 }
 
 // small controls

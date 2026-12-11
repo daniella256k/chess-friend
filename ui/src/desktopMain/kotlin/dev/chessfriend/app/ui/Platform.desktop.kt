@@ -61,6 +61,33 @@ actual val openFolder: ((File) -> Unit)? = { dir ->
     runCatching { dir.mkdirs(); java.awt.Desktop.getDesktop().open(dir) }
 }
 
+actual object MoveSound {
+    private var clip: javax.sound.sampled.Clip? = null
+    private var failed = false
+
+    @Synchronized
+    actual fun prepare() {
+        if (clip != null || failed) return
+        clip = runCatching {
+            val bytes = MoveSound::class.java.classLoader.getResourceAsStream("sounds/piece_pop.wav")!!.use { it.readBytes() }
+            val stream = javax.sound.sampled.AudioSystem.getAudioInputStream(bytes.inputStream())
+            javax.sound.sampled.AudioSystem.getClip().apply { open(stream) }
+        }.getOrNull()
+        failed = clip == null
+    }
+
+    @Synchronized
+    actual fun play() {
+        prepare()
+        val c = clip ?: return
+        runCatching {
+            c.stop()
+            c.framePosition = 0
+            c.start()
+        }
+    }
+}
+
 actual val pickEngineFile: (() -> String?)? = {
     val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose Stockfish", java.awt.FileDialog.LOAD)
     dialog.isVisible = true

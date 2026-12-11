@@ -126,6 +126,8 @@ data class BoardSettings(
     val showCoordinates: Boolean = true,
     val showLegalMoves: Boolean = true,
     val showEvalBar: Boolean = true,
+    /** A short sound as each move lands, the player's and the engine's. */
+    val moveSound: Boolean = true,
 )
 
 /**

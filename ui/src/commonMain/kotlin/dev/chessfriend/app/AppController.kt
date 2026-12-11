@@ -28,6 +28,7 @@ import dev.chessfriend.core.OpeningMatch
 import dev.chessfriend.core.Openings
 import dev.chessfriend.core.PieceType
 import dev.chessfriend.core.Square
+import dev.chessfriend.app.ui.MoveSound
 import dev.chessfriend.core.UciMove
 import dev.chessfriend.engine.EngineLocator
 import dev.chessfriend.engine.EngineOptions
@@ -180,6 +181,7 @@ class AppController(
         restoreSession()
         // The opening list takes a moment to load; do it now, off the UI thread.
         scope.launch(Dispatchers.IO) { Openings.preload() }
+        scope.launch(Dispatchers.IO) { MoveSound.prepare() }
         startEngines()
     }
 
@@ -267,6 +269,7 @@ class AppController(
      */
     private fun playHuman(move: UciMove) {
         val record = game.play(move) ?: return
+        playMoveSound()
         interruptLiveReview()
         refresh()
         analyse(record)
@@ -315,6 +318,10 @@ class AppController(
         }
     }
 
+    private fun playMoveSound() {
+        if (settings.board.moveSound) MoveSound.play()
+    }
+
     private fun isStudentMove(record: MoveRecord) = !settings.play.vsEngine || record.color == settings.play.playerColor
 
     /** Moves as movetext: `3. Nf3 Nc6 4. Bc4`, or `3... Nc6 4. Bc4` when starting with Black. */
@@ -341,6 +348,7 @@ class AppController(
                 delay((350 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
                 if (generation != gameGeneration || move == null) return@async null
                 val record = game.play(move) ?: return@async null
+                playMoveSound()
                 refresh()
                 analyse(record)
                 record

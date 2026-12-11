@@ -55,3 +55,12 @@ expect val openFolder: ((File) -> Unit)?
 
 /** Asks for an engine binary and returns its path, or null if cancelled; null where the engine is built in. */
 expect val pickEngineFile: (() -> String?)?
+
+/** The move sound, `sounds/piece_pop.wav` (16-bit PCM WAV). Best effort: without audio output, nothing plays. */
+expect object MoveSound {
+    /** Loads the sound ahead of the first move. Slow-ish: call it off the UI thread. */
+    fun prepare()
+
+    /** Plays the sound from the start, cutting off a play still sounding. */
+    fun play()
+}
