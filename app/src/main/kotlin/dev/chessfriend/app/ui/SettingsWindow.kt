@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -114,29 +113,7 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
         },
     )
 
-    var models by remember(kind) { mutableStateOf<List<String>>(emptyList()) }
-    var modelError by remember(kind) { mutableStateOf<String?>(null) }
-    var loading by remember(kind) { mutableStateOf(false) }
-    var filterOpen by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Field("Model", profile.model) { setProfile(profile.copy(model = it)); filterOpen = models.isNotEmpty() }
-            val matches = models.filter { profile.model.isBlank() || it.contains(profile.model, ignoreCase = true) }.take(40)
-            DropdownMenu(expanded = filterOpen && matches.isNotEmpty(), onDismissRequest = { filterOpen = false }, modifier = Modifier.heightIn(max = 360.dp)) {
-                matches.forEach { m -> DropdownMenuItem(text = { Text(m, fontSize = 13.sp) }, onClick = { setProfile(profile.copy(model = m)); filterOpen = false }) }
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        OutlinedButton(shape = ButtonShape, enabled = !loading, onClick = {
-            loading = true
-            modelError = null
-            controller.listModels({ result ->
-                loading = false
-                result.onSuccess { models = it; filterOpen = true }.onFailure { modelError = it.message }
-            }, s)
-        }) { Text(if (loading) "Loading" else "Browse models") }
-    }
-    Hint(modelError ?: if (models.isNotEmpty()) "${models.size} models. Type in the field to filter." else "Type a model id (e.g. from openrouter.ai/models) or browse the provider's list.", isError = modelError != null)
+    ModelPicker(controller, s, kind, profile.baseUrl, profile.model) { setProfile(profile.copy(model = it)) }
 
     SectionTitle("Request options (left out unless switched on)")
     ToggleSlider("Temperature", s.generation.temperatureEnabled, s.generation.temperature.toFloat(), 0f..2f, "%.2f",
@@ -279,6 +256,6 @@ private fun <T> Choice(label: String, value: T, options: List<T>, name: (T) -> S
 }
 
 @Composable
-private fun Hint(text: String, isError: Boolean = false) =
+internal fun Hint(text: String, isError: Boolean = false) =
     Text(text, fontSize = 12.sp, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
