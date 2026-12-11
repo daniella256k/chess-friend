@@ -63,6 +63,17 @@ fun main(args: Array<String>) {
                 .writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }
+    // The window icons, side by side at each size: name-logo.png
+    run {
+        val icons = dev.chessfriend.app.ui.logoIconImages()
+        val sheet = java.awt.image.BufferedImage(icons.sumOf { it.getWidth(null) + 8 } + 8, 264, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        val g = sheet.createGraphics()
+        g.color = java.awt.Color(0xE8E8E8); g.fillRect(0, 0, sheet.width, sheet.height)
+        var x = 8
+        for (icon in icons) { g.drawImage(icon, x, 8, null); x += icon.getWidth(null) + 8 }
+        g.dispose()
+        javax.imageio.ImageIO.write(sheet, "png", File(out.parentFile, out.nameWithoutExtension + "-logo.png"))
+    }
     println("Engine: ${controller.engineStatus}")
     println("Moves: ${controller.board.moves.joinToString(" ") { it.san }}")
     println("Classes: ${controller.moveClasses}")

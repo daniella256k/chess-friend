@@ -1,12 +1,15 @@
 package dev.chessfriend.app
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.chessfriend.app.ui.App
+import dev.chessfriend.app.ui.loadLogoPainter
+import dev.chessfriend.app.ui.logoIconImages
 import dev.chessfriend.config.WindowSettings
 
 fun main() {
@@ -21,21 +24,20 @@ fun main() {
             height = minOf(start.startHeight, (usable.height * 0.92).toInt()).dp,
             position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center),
         )
+        val logo = remember { loadLogoPainter() }
         Window(
             onCloseRequest = {
                 controller.shutdown()
                 exitApplication()
             },
             title = "Chess Friend",
+            icon = logo,
             state = state,
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = java.awt.Dimension(WindowSettings.MIN_WIDTH, WindowSettings.MIN_HEIGHT)
-                // Pixel-art logo in two hand-drawn sizes: Windows picks the 16px one for the title bar
-                // and the 36px one for the taskbar / Alt-Tab, so neither gets blurrily resampled.
-                window.iconImages = listOf("logo/logo-16.png", "logo/logo.png").map { path ->
-                    Thread.currentThread().contextClassLoader.getResourceAsStream(path)!!.use(javax.imageio.ImageIO::read)
-                }
+                // The logo at every icon size, so the title bar and taskbar each get a sharp render.
+                window.iconImages = logoIconImages(logo)
             }
             App(controller)
         }
