@@ -296,10 +296,13 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
 
         entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-        if (entry.prompt != null || entry.usage != null) {
+        if (entry.prompt != null || entry.usage != null || entry.timing != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { entry.prompt?.let { Collapsible("What the coach saw", it, startOpen = false, mono = true) } }
-                entry.usage?.let { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                Column(horizontalAlignment = Alignment.End) {
+                    entry.usage?.let { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                    entry.timing?.let { Text(it, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                }
             }
         }
     }

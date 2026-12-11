@@ -34,6 +34,7 @@ class CoachTest {
         moveAndReplyReview = "Review {{move}} and {{reply}}.\n<brief>\n{{brief}}\n</brief>",
         positionReview = "Look.\n<brief>\n{{brief}}\n</brief>",
         question = "{{question}}\n<brief>\n{{brief}}\n</brief>",
+        batchReview = "Live: {{moves}} as {{player}}.\n<brief>\n{{brief}}\n</brief>",
     )
 
     @Test
@@ -73,6 +74,65 @@ class CoachTest {
         assertContains(brief, "## Opponent's reply: 1... c5")
         assertContains(brief, "1... c5 by the opponent")
         assertContains(brief, "Stockfish limited to about 1500 Elo")
+    }
+
+    @Test
+    fun `batch brief lists every move and details the latest`() = runTest {
+        val game = Game()
+        listOf("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5").forEach { game.play(it) }
+        val analyzer = Analyzer(null)
+        val batch = game.moves.drop(2).map { analyzer.move(it) }
+        val brief = BriefBuilder().build(
+            BriefInput(
+                Color.WHITE, game.moves, game.startFen, batch.last().after, opponent = "Stockfish",
+                batch = batch, showCurrentLines = false,
+            )
+        )
+        assertContains(brief, "## Moves since the last review")
+        assertContains(brief, "- 2. Nf3 by the student")
+        assertContains(brief, "- 2... Nc6 by the opponent")
+        assertContains(brief, "## Student's latest move: 3. Bc4")
+        assertContains(brief, "## Opponent's reply: 3... Bc5")
+        assertTrue("## Move under review" !in brief)
+    }
+
+    @Test
+    fun `current engine lines can be withheld`() = runTest {
+        val game = Game()
+        game.play("e2e4")
+        val line = dev.chessfriend.analysis.LineInsight(1, null, listOf("c5", "Nf3"), dev.chessfriend.analysis.Eval(dev.chessfriend.engine.Score(cp = 30)), 20)
+        val current = Analyzer(null).position(game.position.fen).copy(lines = listOf(line))
+        fun build(show: Boolean) = BriefBuilder().build(BriefInput(Color.WHITE, game.moves, game.startFen, current, showCurrentLines = show))
+        assertContains(build(true), "1. 1... c5 2. Nf3")
+        assertTrue("c5 2. Nf3" !in build(false))
+        assertContains(build(false), "withheld on purpose")
+    }
+
+    @Test
+    fun `live review uses the batch template`() = runTest {
+        val provider = EchoProvider()
+        val session = CoachSession(provider, prompts, CoachSettings(model = "m"))
+        session.reviewBatch("B", "2. Nf3 Nc6", "White").toList()
+        assertContains(provider.requests.single().messages.last().content, "Live: 2. Nf3 Nc6 as White.")
+    }
+
+    @Test
+    fun `an interrupted reply leaves no history`() = runTest {
+        val provider = object : LlmProvider {
+            val requests = mutableListOf<ChatRequest>()
+            override val kind = ProviderKind.CUSTOM
+            override fun stream(request: ChatRequest): Flow<LlmEvent> {
+                requests += request
+                return kotlinx.coroutines.flow.flow {
+                    emit(LlmEvent.Text("Half a th"))
+                    throw kotlinx.coroutines.CancellationException("next move")
+                }
+            }
+            override suspend fun listModels() = emptyList<ModelInfo>()
+        }
+        val session = CoachSession(provider, prompts, CoachSettings(model = "m"))
+        runCatching { session.reviewBatch("B", "1. e4", "White").toList() }
+        assertTrue(session.messages.isEmpty())
     }
 
     @Test

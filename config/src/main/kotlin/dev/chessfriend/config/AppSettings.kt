@@ -49,9 +49,28 @@ data class GenerationSettings(
     val temperature: Double = 0.7,
     val maxTokensEnabled: Boolean = false,
     val maxTokens: Int = 4096,
-    /** Null = don't send; the model's default applies. */
-    val reasoningEffort: ReasoningEffort? = null,
+    /**
+     * Low by default: the brief already carries Stockfish's analysis, so the
+     * model only needs to explain it, not work it out.
+     */
+    val reasoningEffort: ReasoningSetting = ReasoningSetting.LOW,
 )
+
+/**
+ * The reasoning effort as saved. "Not sent" is a value of its own rather than
+ * null, because the settings file leaves nulls out and a missing field would
+ * load as the default (low) after a restart. The other names match
+ * [ReasoningEffort], so files saved before this existed still load.
+ */
+@Serializable
+enum class ReasoningSetting(val effort: ReasoningEffort?) {
+    MODEL_DEFAULT(null),
+    NONE(ReasoningEffort.NONE),
+    MINIMAL(ReasoningEffort.MINIMAL),
+    LOW(ReasoningEffort.LOW),
+    MEDIUM(ReasoningEffort.MEDIUM),
+    HIGH(ReasoningEffort.HIGH),
+}
 
 @Serializable
 data class EngineSettings(
@@ -71,8 +90,12 @@ data class CoachPrefs(
     val systemPrompt: String = "coach",
     /** Review each of the student's moves automatically (with the engine's reply, when playing the engine). */
     val autoReview: Boolean = true,
-    /** Keep the board locked from the student's move until the coach has finished answering. */
-    val lockBoardWhileCoaching: Boolean = true,
+    /**
+     * Seconds of quiet after the opponent's reply before the coach reviews
+     * the moves since its last review. Moving again restarts the wait, so
+     * quick moves are reviewed together. 0 = review at once.
+     */
+    val reviewDelaySeconds: Double = 3.0,
     val historyPositions: Int = 3,
     val includeEngineLines: Boolean = true,
     val includeBoards: Boolean = true,
@@ -115,6 +138,7 @@ fun AppSettings.sanitized(): AppSettings = copy(
     coach = coach.copy(
         historyPositions = coach.historyPositions.coerceIn(0, 20),
         historyMessages = coach.historyMessages.coerceIn(0, 100),
+        reviewDelaySeconds = coach.reviewDelaySeconds.coerceIn(0.0, 30.0),
     ),
     play = play.copy(
         engineElo = play.engineElo.coerceIn(100, 3500),

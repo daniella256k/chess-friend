@@ -51,6 +51,7 @@ class PromptLibrary(private val dir: File) {
             moveAndReplyReview = read("move-and-reply-review"),
             positionReview = read("position-review"),
             question = read("question"),
+            batchReview = read("batch-review"),
         )
     }
 
@@ -70,7 +71,7 @@ class PromptLibrary(private val dir: File) {
 
     companion object {
         val DEFAULT_SYSTEM = listOf("coach", "terse-gm", "socratic")
-        val TEMPLATES = listOf("move-review", "move-and-reply-review", "position-review", "question")
+        val TEMPLATES = listOf("move-review", "move-and-reply-review", "position-review", "question", "batch-review")
         private val json = Json { prettyPrint = true }
 
         private fun sha256(text: String): String =

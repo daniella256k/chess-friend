@@ -44,7 +44,7 @@ import androidx.compose.ui.window.rememberDialogState
 import dev.chessfriend.app.AppController
 import dev.chessfriend.config.AppSettings
 import dev.chessfriend.llm.ProviderKind
-import dev.chessfriend.llm.ReasoningEffort
+import dev.chessfriend.config.ReasoningSetting
 import kotlin.math.roundToInt
 
 /**
@@ -147,7 +147,7 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
         Spacer(Modifier.width(12.dp))
         NumberField("Max tokens", s.generation.maxTokens, enabled = s.generation.maxTokensEnabled) { set(s.copy(generation = s.generation.copy(maxTokens = it))) }
     }
-    Choice("Reasoning effort", s.generation.reasoningEffort, listOf(null) + ReasoningEffort.entries, { it?.wire ?: "model default (not sent)" }) {
+    Choice("Reasoning effort", s.generation.reasoningEffort, ReasoningSetting.entries, { it.effort?.wire ?: "model default (not sent)" }) {
         set(s.copy(generation = s.generation.copy(reasoningEffort = it)))
     }
 }
@@ -161,7 +161,16 @@ private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSetting
     }
     Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
     Toggle("Review my moves automatically", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
-    Toggle("Lock the board until the coach has answered", c.lockBoardWhileCoaching) { set(s.copy(coach = c.copy(lockBoardWhileCoaching = it))) }
+    Column {
+        val d = c.reviewDelaySeconds
+        Text("Wait before reviewing: ${if (d == 0.0) "none" else "%.1f s".format(java.util.Locale.ROOT, d)}", fontSize = 14.sp)
+        Slider(
+            value = d.toFloat().coerceIn(0f, 10f),
+            onValueChange = { set(s.copy(coach = c.copy(reviewDelaySeconds = (it * 2).roundToInt() / 2.0))) },
+            valueRange = 0f..10f,
+        )
+    }
+    Hint("Counted from the opponent's reply. Moving again restarts the wait and interrupts a review in progress; the next review covers every move since the last one.")
     Toggle("Include engine lines in the brief", c.includeEngineLines) { set(s.copy(coach = c.copy(includeEngineLines = it))) }
     Toggle("Include ASCII boards in the brief", c.includeBoards) { set(s.copy(coach = c.copy(includeBoards = it))) }
     IntSlider("Previous positions shown", c.historyPositions, 0..8) { set(s.copy(coach = c.copy(historyPositions = it))) }

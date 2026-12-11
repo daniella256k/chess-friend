@@ -30,6 +30,8 @@ data class CoachPrompts(
     val positionReview: String,
     /** User message for a follow-up question. Placeholders: {{brief}}, {{question}}, {{player}}. */
     val question: String,
+    /** User message for the automatic live review of the moves since the last one. Placeholders: {{brief}}, {{moves}}, {{player}}. */
+    val batchReview: String,
 )
 
 data class CoachSettings(
@@ -62,6 +64,10 @@ class CoachSession(
         return ask(PromptTemplate.render(template, vars))
     }
 
+    /** The live review: every move since the last review, given as movetext in [moves]. */
+    fun reviewBatch(brief: String, moves: String, player: String): Flow<LlmEvent> =
+        ask(PromptTemplate.render(prompts.batchReview, mapOf("brief" to brief, "moves" to moves, "player" to player)))
+
     fun reviewPosition(brief: String, player: String): Flow<LlmEvent> =
         ask(PromptTemplate.render(prompts.positionReview, mapOf("brief" to brief, "player" to player)))
 
@@ -81,9 +87,9 @@ class CoachSession(
     }
 
     /**
-     * Sends [userMessage]. The exchange joins the history when the reply
-     * finishes (or stops early with some text), so a failed request leaves no
-     * dangling question behind.
+     * Sends [userMessage]. The exchange joins the history only when the reply
+     * finishes: a failed, stopped or interrupted reply leaves nothing behind
+     * (an interrupted review's moves are covered by the next one instead).
      */
     private fun ask(userMessage: String): Flow<LlmEvent> {
         val request = requestFor(userMessage)
@@ -91,7 +97,7 @@ class CoachSession(
         return provider.stream(request)
             .onEach { if (it is LlmEvent.Text) reply.append(it.delta) }
             .onCompletion { error ->
-                if (reply.isNotEmpty() || error == null) {
+                if (error == null) {
                     history += ChatMessage.user(compactForHistory(userMessage))
                     history += ChatMessage.assistant(reply.toString())
                 }

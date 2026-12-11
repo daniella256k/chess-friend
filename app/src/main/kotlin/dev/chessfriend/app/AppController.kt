@@ -79,8 +79,10 @@ data class CoachEntry(
     /** The exact user message sent, for "what did the coach see?". */
     val prompt: String? = null,
     val usage: String? = null,
-    /** What the entry is waiting on before any text arrives ("Waiting for Stockfish's reply"). */
+    /** What the entry is waiting on before any text arrives ("Analysing"). */
     val status: String? = null,
+    /** Where the time went: analysis, first token, first text, total. */
+    val timing: String? = null,
 )
 
 /**
@@ -122,6 +124,14 @@ class AppController(
     var coachBusy by mutableStateOf(false)
         private set
     private var activeCoachEntry: Long? = null
+    /** The live review in flight, if any: the student's next move interrupts it. */
+    private var autoReviewEntry: Long? = null
+    /** Entries cancelled by an interruption rather than by Stop. */
+    private val interrupted = mutableSetOf<Long>()
+    /** Plies the coach has reviewed; the next live review covers the moves from here on. */
+    private var reviewedPlies = 0
+    /** The wait before the next live review; a new move restarts it. */
+    private var pendingReview: Job? = null
 
     private var analysisEngine: UciEngine? = null
     private var opponentEngine: UciEngine? = null
@@ -150,9 +160,9 @@ class AppController(
     val playerColor: Color
         get() = if (settings.play.vsEngine) settings.play.playerColor else board.lastMove?.color ?: Color.WHITE
 
-    /** True while the board takes the human's moves: not during the engine's turn or (by default) while the coach talks. */
+    /** True while the board takes the human's moves: not during the engine's turn. The coach never locks it. */
     val humanToMove: Boolean
-        get() = !board.status.isOver && !engineThinking && !(coachBusy && settings.coach.lockBoardWhileCoaching) &&
+        get() = !board.status.isOver && !engineThinking &&
             (!settings.play.vsEngine || board.sideToMove == settings.play.playerColor || engineStatus !is EngineStatus.Ready)
 
     fun onUserMove(from: Square, to: Square) {
@@ -178,6 +188,7 @@ class AppController(
         game = Game()
         moveInsights.clear()
         moveClasses = emptyMap()
+        reviewedPlies = 0
         session.clear()
         coachEntries.clear()
         flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
@@ -192,6 +203,7 @@ class AppController(
         // Against the engine, take back the engine's reply too so it's the player's turn again.
         game.undo()?.let { forget(it) }
         if (settings.play.vsEngine && game.sideToMove != settings.play.playerColor) game.undo()?.let { forget(it) }
+        reviewedPlies = reviewedPlies.coerceAtMost(game.moves.size)
         refresh()
         maybeEngineMove()
     }
@@ -206,21 +218,66 @@ class AppController(
     }
 
     /**
-     * One turn: the human's move, then (against the engine) Stockfish's reply,
-     * then a single coach review covering both. The review entry appears at
-     * once and waits for the reply, so the board stays locked from the
-     * human's move until the coach has finished.
+     * One turn: the human's move, then (against the engine) Stockfish's reply.
+     * The board never waits for the coach: a move interrupts a live review in
+     * progress and restarts the wait before the next one, which then covers
+     * every move since the last finished review.
      */
     private fun playHuman(move: UciMove) {
         val record = game.play(move) ?: return
+        interruptLiveReview()
         refresh()
         analyse(record)
         val reply = maybeEngineMove()
         // No auto-review until a model is configured: the empty coach panel explains what's missing.
-        if (settings.coach.autoReview && configProblem() == null) {
-            coachJob = startMoveReview(record) { reply?.await() }
+        if (settings.coach.autoReview && configProblem() == null) scheduleReview(reply)
+    }
+
+    /** Cancels the pending live review and the one in flight; their moves roll into the next. */
+    private fun interruptLiveReview() {
+        pendingReview?.cancel()
+        autoReviewEntry?.let { id ->
+            interrupted += id
+            coachJob?.cancel()
         }
     }
+
+    /**
+     * Waits for [reply], then for the review delay, then reviews the moves
+     * since the last review. A question being answered finishes first.
+     */
+    private fun scheduleReview(reply: Deferred<MoveRecord?>?) {
+        pendingReview?.cancel()
+        val generation = gameGeneration
+        pendingReview = scope.launch {
+            reply?.await()
+            delay((settings.coach.reviewDelaySeconds * 1000).toLong())
+            while (true) coachJob?.takeIf { it.isActive }?.join() ?: break
+            if (generation == gameGeneration) startLiveReview()
+        }
+    }
+
+    /** Reviews every move since the last finished review, in one short reply. */
+    private fun startLiveReview() {
+        val moves = game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size))
+        if (moves.none { isStudentMove(it) }) return
+        val upTo = game.moves.size
+        val title = "Review of " + if (moves.size <= 4) movetext(moves) else "${moves.first().numberedSan} to ${moves.last().numberedSan}"
+        coachJob = launchCoach(EntryKind.MOVE_REVIEW, title, live = true, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { entryId ->
+            update(entryId) { it.copy(status = "Analysing") }
+            val insights = moves.map { insightFor(it) }
+            val worst = insights.filter { isStudentMove(it.move) }.maxOfOrNull { it.classification }
+            update(entryId) { it.copy(classification = worst.takeIf { analyzer.hasEngine }) }
+            val brief = brief(insights.last().after, null, null, batch = insights, showCurrentLines = false)
+            brief to session.reviewBatch(brief, movetext(moves), playerColor.displayName)
+        }
+    }
+
+    private fun isStudentMove(record: MoveRecord) = !settings.play.vsEngine || record.color == settings.play.playerColor
+
+    /** Moves as movetext: `3. Nf3 Nc6 4. Bc4`, or `3... Nc6 4. Bc4` when starting with Black. */
+    private fun movetext(moves: List<MoveRecord>) =
+        moves.mapIndexed { i, m -> if (m.color == Color.WHITE || i == 0) m.numberedSan else m.san }.joinToString(" ")
 
     /**
      * Starts the engine's move when it's the engine's turn. The returned
@@ -307,10 +364,13 @@ class AppController(
     fun reviewLastMove() {
         val last = lastPlayerMove() ?: return
         val reply = replyTo(last)
-        coachJob = startMoveReview(last) { reply }
+        pendingReview?.cancel()
+        val upTo = game.moves.size
+        coachJob = startMoveReview(last, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { reply }
     }
 
     fun reviewPosition() {
+        pendingReview?.cancel()
         coachJob = launchCoach(EntryKind.POSITION_REVIEW, "Position review") {
             val brief = briefForNow()
             brief to session.reviewPosition(brief, playerColor.displayName)
@@ -328,6 +388,7 @@ class AppController(
     }
 
     fun stopCoach() {
+        pendingReview?.cancel()
         coachJob?.cancel()
     }
 
@@ -338,8 +399,8 @@ class AppController(
     }
 
     /** Reviews [record] together with the opponent's reply, which [awaitReply] supplies (it may still be on its way). */
-    private fun startMoveReview(record: MoveRecord, awaitReply: suspend () -> MoveRecord?): Job =
-        launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}") { entryId ->
+    private fun startMoveReview(record: MoveRecord, onDone: () -> Unit, awaitReply: suspend () -> MoveRecord?): Job =
+        launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}", onDone = onDone) { entryId ->
             if (settings.play.vsEngine && !game.status.isOver) update(entryId) { it.copy(status = "Waiting for Stockfish's reply") }
             val reply = awaitReply()
             update(entryId) {
@@ -358,28 +419,52 @@ class AppController(
     /**
      * Runs one coach turn into a new entry. [prepare] computes the brief and
      * returns the stream; anything it throws lands in the entry as an error.
+     * [onDone] runs only when the reply finishes. A [live] review is the one
+     * the student's next move interrupts.
      */
     private fun launchCoach(
         kind: EntryKind,
         title: String,
+        live: Boolean = false,
+        onDone: () -> Unit = {},
         prepare: suspend (entryId: Long) -> Pair<String, kotlinx.coroutines.flow.Flow<LlmEvent>>,
     ): Job {
+        // A live review cut short by another turn counts as interrupted: its moves go to the next review.
+        autoReviewEntry?.let { interrupted += it }
         coachJob?.cancel()
         val id = ids.incrementAndGet()
         coachEntries += CoachEntry(id, kind, title, streaming = true)
-        // Set before launching so the board locks in the same frame as the move.
         activeCoachEntry = id
+        autoReviewEntry = if (live) id else null
         coachBusy = true
         return scope.launch {
             val text = StringBuilder()
             val reasoning = StringBuilder()
+            val started = System.currentTimeMillis()
+            var prepared = 0L
+            var firstToken = 0L
+            var firstText = 0L
+            fun timing(): String {
+                fun at(t: Long) = "%.1fs".format(java.util.Locale.ROOT, (t - started) / 1000.0)
+                return listOfNotNull(
+                    "analysis ${at(prepared)}",
+                    firstToken.takeIf { it > 0 }?.let { "first token ${at(it)}" },
+                    firstText.takeIf { it > 0 && it != firstToken }?.let { "text ${at(it)}" },
+                    "done ${at(System.currentTimeMillis())}",
+                ).joinToString(", ")
+            }
             try {
                 configProblem()?.let { throw IllegalStateException(it) }
                 val (brief, flow) = prepare(id)
+                prepared = System.currentTimeMillis()
                 update(id) { it.copy(prompt = brief, status = "Thinking") }
                 flow.collect { event ->
+                    if ((event is LlmEvent.Text || event is LlmEvent.Reasoning) && firstToken == 0L) firstToken = System.currentTimeMillis()
                     when (event) {
-                        is LlmEvent.Text -> { text.append(event.delta); update(id) { it.copy(text = text.toString(), status = null) } }
+                        is LlmEvent.Text -> {
+                            if (firstText == 0L) firstText = System.currentTimeMillis()
+                            text.append(event.delta); update(id) { it.copy(text = text.toString(), status = null) }
+                        }
                         is LlmEvent.Reasoning -> { reasoning.append(event.delta); update(id) { it.copy(reasoning = reasoning.toString()) } }
                         is LlmEvent.Notice -> update(id) { it.copy(notices = it.notices + event.message) }
                         is LlmEvent.UsageReport -> update(id) {
@@ -389,14 +474,22 @@ class AppController(
                         is LlmEvent.Finished -> if (event.truncated) update(id) { it.copy(notices = it.notices + TRUNCATED_REPLY_NOTICE) }
                     }
                 }
-                update(id) { it.copy(streaming = false, status = null) }
+                update(id) { it.copy(streaming = false, status = null, timing = timing()) }
+                onDone()
             } catch (e: CancellationException) {
-                update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Stopped.") }
+                when {
+                    id !in interrupted -> update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Stopped.") }
+                    // Nothing said yet: drop the card, the next review covers these moves.
+                    text.isEmpty() -> coachEntries.removeAll { it.id == id }
+                    else -> update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Interrupted by your next move; the next review covers these moves too.") }
+                }
                 throw e
             } catch (e: Exception) {
                 update(id) { it.copy(streaming = false, status = null, error = e.message ?: e.toString()) }
             } finally {
-                // Only the newest turn may unlock: a cancelled older one finishing late must not.
+                interrupted -= id
+                if (autoReviewEntry == id) autoReviewEntry = null
+                // Only the newest turn may clear the busy flag: a cancelled older one finishing late must not.
                 if (activeCoachEntry == id) {
                     activeCoachEntry = null
                     coachBusy = false
@@ -425,11 +518,17 @@ class AppController(
         return brief(analyzer.position(game.position.fen), insight, reply)
     }
 
-    private fun brief(current: PositionInsight, reviewed: MoveInsight?, reply: MoveInsight?): String {
+    private fun brief(
+        current: PositionInsight,
+        reviewed: MoveInsight?,
+        reply: MoveInsight?,
+        batch: List<MoveInsight> = emptyList(),
+        showCurrentLines: Boolean = true,
+    ): String {
         val player = reviewed?.move?.color ?: playerColor
         val play = settings.play
         val opponent = if (play.vsEngine) "Stockfish limited to about ${play.engineElo} Elo" else null
-        return briefBuilder.build(BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent))
+        return briefBuilder.build(BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines))
     }
 
     /** Why the coach can't be asked yet, in words for the user. */
@@ -537,7 +636,7 @@ class AppController(
         generation = GenerationOptions(
             temperature = s.generation.temperature.takeIf { s.generation.temperatureEnabled },
             maxTokens = s.generation.maxTokens.takeIf { s.generation.maxTokensEnabled },
-            reasoningEffort = s.generation.reasoningEffort,
+            reasoningEffort = s.generation.reasoningEffort.effort,
         ),
         historyMessages = s.coach.historyMessages,
     )

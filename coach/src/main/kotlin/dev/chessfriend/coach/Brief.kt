@@ -1,5 +1,6 @@
 package dev.chessfriend.coach
 
+import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.analysis.MoveInsight
 import dev.chessfriend.analysis.PositionInsight
 import dev.chessfriend.core.Color
@@ -32,6 +33,16 @@ data class BriefInput(
     val reply: MoveInsight? = null,
     /** Who the opponent is, e.g. "Stockfish limited to about 1500 Elo". Null in free play. */
     val opponent: String? = null,
+    /**
+     * Every move since the coach's last review, oldest first, both sides.
+     * When set, it replaces [reviewedMove] and [reply] as the subject.
+     */
+    val batch: List<MoveInsight> = emptyList(),
+    /**
+     * False leaves out the engine's lines for the current position, so the
+     * coach can't give away what the student should play next.
+     */
+    val showCurrentLines: Boolean = true,
 )
 
 /**
@@ -53,7 +64,9 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
             appendLine()
         }
 
-        input.reviewedMove?.let { mi ->
+        if (input.batch.isNotEmpty()) batchSections(input, s.includeEngineLines)
+
+        input.reviewedMove?.takeIf { input.batch.isEmpty() }?.let { mi ->
             val who = if (mi.move.color == input.player) "the student" else "the opponent"
             moveSection("Move under review", mi, who, s.includeEngineLines)
             // What the engine expected next, and whether the opponent did that.
@@ -66,7 +79,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
             appendLine()
         }
 
-        input.reply?.let { ri ->
+        input.reply?.takeIf { input.batch.isEmpty() }?.let { ri ->
             moveSection("Opponent's reply", ri, "the opponent", s.includeEngineLines, title = "${ri.move.numberedSan}")
             val expectedSan = ri.before.lines.firstOrNull()?.san?.firstOrNull()
             if (expectedSan != null) {
@@ -83,7 +96,9 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         appendLine("Material: White ${cur.material.white}, Black ${cur.material.black} (${balance(cur.material.balance)})")
         cur.eval?.let { appendLine("Eval: ${it.display()} (${it.verdict()}), depth ${cur.depth}") }
         if (cur.threatsToMover.isNotEmpty()) appendLine("${cur.sideToMove.displayName}'s attacked pieces: ${threats(cur.threatsToMover)}")
-        if (s.includeEngineLines && cur.lines.isNotEmpty()) {
+        if (s.includeEngineLines && cur.lines.isNotEmpty() && !input.showCurrentLines) {
+            appendLine("Engine lines for this position are withheld on purpose: the student should find their own move.")
+        } else if (s.includeEngineLines && cur.lines.isNotEmpty()) {
             val number = Position(cur.fen).fullMoveNumber
             val whose = if (cur.sideToMove == input.player) "the student's best options, each with the expected replies" else "the opponent's best options"
             appendLine("Engine lines (${cur.sideToMove.displayName} to play, $whose):")
@@ -105,6 +120,47 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
             }
         }
     }.trimEnd()
+
+    /**
+     * The moves since the last review: one line each, then full detail for
+     * the student's inaccuracies or worse, the student's latest move and the
+     * opponent's latest reply.
+     */
+    private fun StringBuilder.batchSections(input: BriefInput, includeLines: Boolean) {
+        val batch = input.batch
+        fun isStudent(mi: MoveInsight) = input.opponent == null || mi.move.color == input.player
+        fun who(mi: MoveInsight) = if (isStudent(mi)) "the student" else "the opponent"
+
+        appendLine("## Moves since the last review")
+        val listed = batch.takeLast(MAX_BATCH_LIST)
+        if (batch.size > listed.size) appendLine("(${batch.size - listed.size} earlier moves omitted)")
+        for (mi in listed) {
+            val eval = mi.before.eval?.let { before -> " (eval ${before.display()} to ${mi.after.eval?.display() ?: "n/a"})" } ?: ""
+            appendLine("- ${mi.move.numberedSan} by ${who(mi)}: ${mi.classification.label}$eval")
+        }
+        appendLine()
+
+        val lastStudent = batch.lastOrNull { isStudent(it) }
+        val lastOpponent = batch.lastOrNull { !isStudent(it) }?.takeIf { lastStudent == null || it.move.ply > lastStudent.move.ply }
+        val flagged = batch.filter { isStudent(it) && it.classification >= MoveClass.INACCURACY }
+            .sortedByDescending { it.classification }.take(MAX_BATCH_DETAIL).toSet()
+        val detailed = batch.filter { it in flagged || it == lastStudent || it == lastOpponent }
+        for (mi in detailed) {
+            val heading = when {
+                !isStudent(mi) -> "Opponent's reply"
+                mi in flagged -> "Student's ${mi.classification.label}"
+                else -> "Student's latest move"
+            }
+            moveSection(heading, mi, who(mi), includeLines, title = mi.move.numberedSan)
+            if (!isStudent(mi)) {
+                val expectedSan = mi.before.lines.firstOrNull()?.san?.firstOrNull()
+                if (expectedSan != null) {
+                    appendLine(if (mi.isBest) "- This matched the engine's own top choice." else "- A full-strength engine would have played $expectedSan instead.")
+                }
+            }
+            appendLine()
+        }
+    }
 
     private fun boards(input: BriefInput, history: Int): List<Pair<String, Position>> {
         val out = ArrayList<Pair<String, Position>>()
@@ -172,6 +228,13 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
 
     private fun threats(list: List<Threat>) = list.joinToString(", ") {
         "${it.piece.type.displayName} on ${it.square}" + if (it.defended) " (defended, attacked by a ${valueName(it.cheapestAttacker)})" else " (undefended)"
+    }
+
+    companion object {
+        /** Moves listed one per line in a batch; older ones are summarised as a count. */
+        const val MAX_BATCH_LIST = 16
+        /** Student mistakes given full detail in one batch (the worst first). */
+        const val MAX_BATCH_DETAIL = 3
     }
 
     private fun valueName(v: Int) = when (v) { 1 -> "pawn"; 3 -> "minor piece"; 5 -> "rook"; 9 -> "queen"; else -> "king" }

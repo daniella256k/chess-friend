@@ -46,6 +46,29 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun `reasoning effort is low by default and every choice survives a restart`() {
+        val dir = tempDir()
+        val store = SettingsStore(dir, codec = null)
+        assertEquals(ReasoningSetting.LOW, store.load().generation.reasoningEffort)
+        for (choice in ReasoningSetting.entries) {
+            store.save(AppSettings().copy(generation = GenerationSettings(reasoningEffort = choice)))
+            assertTrue("\"reasoningEffort\": \"${choice.name}\"" in File(dir, "settings.json").readText())
+            assertEquals(choice, SettingsStore(dir, codec = null).load().generation.reasoningEffort)
+        }
+        // Files from before this setting had its own type still load.
+        File(dir, "settings.json").writeText("""{"generation":{"reasoningEffort":"MEDIUM"}}""")
+        assertEquals(ReasoningSetting.MEDIUM, SettingsStore(dir, codec = null).load().generation.reasoningEffort)
+    }
+
+    @Test
+    fun `review delay is clamped and the old lock setting is ignored`() {
+        val dir = tempDir()
+        File(dir, "settings.json").writeText("""{"coach":{"lockBoardWhileCoaching":true,"reviewDelaySeconds":99}}""")
+        assertEquals(30.0, SettingsStore(dir, codec = null).load().coach.reviewDelaySeconds)
+        assertEquals(3.0, AppSettings().coach.reviewDelaySeconds)
+    }
+
+    @Test
     fun `partial and corrupt files`() {
         val dir = tempDir()
         File(dir, "settings.json").writeText("""{"engine":{"depth":999},"unknown":1}""")
