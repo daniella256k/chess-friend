@@ -4,7 +4,7 @@ Friend for Chess <3
 
 A desktop chess tutor. You play (against Stockfish or both sides yourself), Stockfish analyses every position, and an LLM explains what happened: your last move, the current position, and the plan. Ask follow-up questions in the coach panel.
 
-The LLM never has to read the board on its own. Each request carries a **brief** computed from the engine and the rules library: evals, win chances, move classification (best, inaccuracy, mistake, blunder), the engine's lines in SAN, material, attacked and undefended pieces, and ASCII boards of the last few positions. The model explains those facts instead of inventing its own. Every coach message has a "Show what the coach saw" toggle with the exact brief.
+The LLM never has to read the board on its own. Each request carries a **brief** computed from the engine and the rules library: evals, win chances, move classification (best, inaccuracy, mistake, blunder), the engine's lines in SAN, material, attacked and undefended pieces, and ASCII boards of the last few positions. The model explains those facts instead of inventing its own. Every coach message has a "Show coach view" toggle with the exact brief.
 
 ## Run
 

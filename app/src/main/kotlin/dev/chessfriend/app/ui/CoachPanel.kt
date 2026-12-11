@@ -289,6 +289,7 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
         }
         Spacer(Modifier.height(6.dp))
 
+        entry.prompt?.let { Collapsible("Coach view", it, startOpen = false, mono = true) }
         if (entry.reasoning.isNotEmpty()) Collapsible("Thinking", entry.reasoning, startOpen = false, mono = false)
 
         if (isUser) {
@@ -300,9 +301,7 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
         }
 
         entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
-        entry.prompt?.let { Collapsible("What the coach saw", it, startOpen = false, mono = true) }
-    }
+        entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }    }
 }
 
 @Composable
