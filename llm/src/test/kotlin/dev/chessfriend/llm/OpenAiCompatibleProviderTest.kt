@@ -9,7 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.AfterTest
@@ -19,6 +19,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/**
+ * These use runBlocking, not runTest: the mock server answers on real threads, and
+ * runTest's virtual clock would skip straight to the provider's read timeout while waiting for it.
+ */
 class OpenAiCompatibleProviderTest {
     @AfterTest
     fun reset() = OpenAiCompatibleProvider.forgetRejections()
@@ -37,7 +41,7 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
-    fun `streams text, reasoning, usage and finish`() = runTest {
+    fun `streams text, reasoning, usage and finish`() = runBlocking<Unit> {
         val (client, bodies) = clientWith {
             HttpStatusCode.OK to sse(
                 """{"choices":[{"delta":{"reasoning":"hmm"}}]}""",
@@ -63,7 +67,7 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
-    fun `drops a rejected optional group and retries`() = runTest {
+    fun `drops a rejected optional group and retries`() = runBlocking<Unit> {
         val (client, bodies) = clientWith { body ->
             if ("reasoning" in body) HttpStatusCode.BadRequest to """{"error":{"message":"reasoning is not supported"}}"""
             else HttpStatusCode.OK to sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""")
@@ -82,7 +86,7 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
-    fun `auth failure is a readable error`() = runTest {
+    fun `auth failure is a readable error`() = runBlocking<Unit> {
         val (client, _) = clientWith { HttpStatusCode.Unauthorized to """{"error":{"message":"No auth"}}""" }
         val provider = OpenAiCompatibleProvider(ProviderConfig(ProviderKind.OPENAI), client)
         val e = assertFailsWith<LlmException> { provider.stream(ChatRequest("m", emptyList())).toList() }

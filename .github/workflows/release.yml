@@ -37,7 +37,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: ./gradlew test --console=plain
+      # --continue: report every failing module, not just the first.
+      - run: ./gradlew test --continue --console=plain
 
   desktop:
     needs: test
