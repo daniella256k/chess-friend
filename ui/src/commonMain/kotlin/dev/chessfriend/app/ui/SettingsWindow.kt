@@ -154,7 +154,8 @@ private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSetting
             TextButton(shape = ButtonShape, onClick = { open(controller.promptsDir) }) { Text("Open prompts folder") }
         }
     }
-    Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
+    // The prompts folder is only reachable where it can be opened (desktop).
+    if (openFolder != null) Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
     Toggle("Auto-review my moves", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
     Column {
         val d = c.reviewDelaySeconds
@@ -176,16 +177,20 @@ private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSetting
 @Composable
 private fun EngineTab(controller: AppController, s: AppSettings, set: (AppSettings) -> Unit) {
     val e = s.engine
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Field("Stockfish path", e.path) { set(s.copy(engine = e.copy(path = it))) } }
-        pickEngineFile?.let { pick ->
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(shape = ButtonShape, onClick = {
-                pick()?.let { set(s.copy(engine = e.copy(path = it))) }
-            }) { Text("Browse") }
+    if (controller.bundledEngine) {
+        Hint("Stockfish comes with the app.")
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Field("Stockfish path", e.path) { set(s.copy(engine = e.copy(path = it))) } }
+            pickEngineFile?.let { pick ->
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(shape = ButtonShape, onClick = {
+                    pick()?.let { set(s.copy(engine = e.copy(path = it))) }
+                }) { Text("Browse") }
+            }
         }
+        Hint("Leave blank to use stockfish*.exe from ${controller.enginesDir} or PATH.")
     }
-    Hint("Leave blank to use stockfish*.exe from ${controller.enginesDir} or PATH.")
     IntSlider("Search depth", e.depth, 6..30) { set(s.copy(engine = e.copy(depth = it))) }
     IntSlider("Lines (MultiPV)", e.multiPv, 1..5) { set(s.copy(engine = e.copy(multiPv = it))) }
     IntSlider("Threads", e.threads, 1..(Runtime.getRuntime().availableProcessors().coerceAtLeast(1))) { set(s.copy(engine = e.copy(threads = it))) }

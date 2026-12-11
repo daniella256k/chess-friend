@@ -112,6 +112,8 @@ class AppController(
     private val engineMissingMessage: String = "Stockfish not found. Set its path in Settings, Engine tab.",
     /** Where the game and chat are kept between runs (Android, which may kill the app); null = not kept. */
     private val sessionFile: File? = null,
+    /** True when the app ships its own Stockfish (Android): there's no path to set. */
+    val bundledEngine: Boolean = false,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OpenAiCompatibleProvider.defaultClient()

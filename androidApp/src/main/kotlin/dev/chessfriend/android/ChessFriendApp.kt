@@ -22,6 +22,7 @@ class ChessFriendApp : Application() {
             engineMissingMessage = "Stockfish is missing from this install. Reinstall the app.",
             // Android may end the app whenever it's in the background: keep the game and chat.
             sessionFile = File(home, "session.json"),
+            bundledEngine = true,
         )
     }
 

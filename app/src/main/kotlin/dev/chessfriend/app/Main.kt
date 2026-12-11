@@ -13,7 +13,8 @@ import dev.chessfriend.app.ui.logoIconImages
 import dev.chessfriend.config.WindowSettings
 
 fun main() {
-    val controller = AppController()
+    // The game and chat are kept between runs, as on Android.
+    val controller = AppController(sessionFile = java.io.File(dev.chessfriend.config.AppPaths.home, "session.json"))
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { controller.shutdown() } })
     application {
         // Open at the size in settings.json ("window"), never more than ~92% of the usable screen area.
@@ -27,6 +28,7 @@ fun main() {
         val logo = remember { loadLogoPainter() }
         Window(
             onCloseRequest = {
+                controller.saveSession()
                 controller.shutdown()
                 exitApplication()
             },
