@@ -19,7 +19,8 @@ compose.desktop {
     application {
         mainClass = "dev.chessfriend.app.MainKt"
         nativeDistributions {
-            targetFormats(TargetFormat.Msi)
+            // Each one can only be built on its own OS (see .github/workflows/release.yml).
+            targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Chess Friend"
             packageVersion = providers.gradleProperty("chessfriend.version").get()
             licenseFile.set(rootProject.file("LICENSE"))
@@ -33,6 +34,21 @@ compose.desktop {
                 dirChooser = true
                 // Never change: it is how Windows knows a newer MSI upgrades the installed one.
                 upgradeUuid = "6f1d4b8e-2c3a-4e7f-9b1d-5a8c0e2f7d34"
+            }
+            macOS {
+                iconFile.set(project.file("icon.icns"))
+                // Never change: macOS identifies the app by it.
+                bundleID = "dev.chessfriend"
+                appCategory = "public.app-category.board-games"
+            }
+            linux {
+                iconFile.set(project.file("icon.png"))
+                // Debian package names can't have spaces or capitals.
+                packageName = "chess-friend"
+                debMaintainer = "daniella256k@users.noreply.github.com"
+                menuGroup = "Game"
+                appCategory = "games"
+                shortcut = true
             }
         }
     }
@@ -61,6 +77,15 @@ tasks.register<JavaExec>("liveCheck") {
 
 // app's test sources are the snapshot and live-check runners above, not unit tests (those are in :ui).
 tasks.test { failOnNoDiscoveredTests = false }
+
+// The macOS and Linux app icons, rendered from the logo.
+tasks.register<JavaExec>("desktopIcons") {
+    group = "build"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.chessfriend.app.RenderDesktopIconsKt")
+    args(projectDir.absolutePath)
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
 
 // The Android launcher icon, rendered from the logo (Android can't use the SVG itself).
 tasks.register<JavaExec>("androidIcons") {

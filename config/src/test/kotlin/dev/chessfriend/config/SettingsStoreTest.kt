@@ -36,6 +36,20 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun `without encryption the files are readable by their owner only`() {
+        val dir = tempDir()
+        if ("posix" !in dir.toPath().fileSystem.supportedFileAttributeViews()) return
+        val settings = File(dir, "settings.json").apply { writeText("{ not json") }
+        val store = SettingsStore(dir, codec = null)
+        store.load() // keeps a copy of the corrupt file
+        store.save(AppSettings())
+        val copy = dir.listFiles()!!.single { it.name.startsWith("settings.corrupt-") }
+        for (file in listOf(settings, copy)) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+        }
+    }
+
+    @Test
     fun `env references stay readable and resolve`() {
         val dir = tempDir()
         val store = SettingsStore(dir, codec = fakeCodec, env = { if (it == "OR_KEY") "from-env" else null })

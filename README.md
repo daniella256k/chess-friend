@@ -6,7 +6,7 @@
 
 **A friend for chess <3**
 
-*A desktop chess tutor that plays with you, watches every move, and explains what happened in plain words.*
+*A chess tutor for desktop and Android that plays with you, watches every move, and explains what happened in plain words.*
 
 </div>
 
@@ -38,15 +38,38 @@ The coach explains those facts instead of inventing its own. Curious what it was
 
 ## 🚀 Getting started
 
+### 📥 Install
+
+Get the file for your system from the [Releases page](https://github.com/daniella256k/chess-friend/releases):
+
+| System | File | First launch |
+| --- | --- | --- |
+| **Windows** (64-bit) | `windows-x64.msi` | If SmartScreen appears: **More info → Run anyway**. |
+| **macOS** (Apple Silicon) | `macos-arm64.dmg` | Drag the app to Applications and open it once. When macOS blocks it, go to **System Settings → Privacy & Security → Open Anyway**. |
+| **Linux** (64-bit, Debian or Ubuntu) | `linux-x64.deb` | `sudo apt install ./Chess-Friend-*.deb`. Built for Ubuntu 24.04 and later. |
+| **Linux** (others) | `linux-x64.tar.gz` | Unpack it and run `chess-friend/bin/chess-friend`. |
+| **Android** 8.0+ (64-bit ARM) | `android-arm64.apk` | Open it on the phone and allow installs from that app when asked. |
+
+The warnings appear because the desktop apps aren't signed with a paid certificate. `SHA256SUMS.txt` on the release lists each file's checksum.
+
+Then [set up Stockfish and an LLM](#set-up).
+
+### 🔧 Or run from source
+
 **You'll need:** JDK 21 (Gradle finds it through the toolchain) and the Android SDK, since the shared UI module also builds for Android. Gradle finds the SDK through `ANDROID_HOME` or `sdk.dir` in `local.properties`; Android Studio sets one up.
 
 ```powershell
 .\gradlew.bat :app:run
 ```
 
-Then set up two things:
+On macOS and Linux, use `./gradlew` instead of `.\gradlew.bat` throughout.
 
-1. **🐟 Stockfish.** [Download it](https://stockfishchess.org/download/) and put `stockfish*.exe` in `%USERPROFILE%\.chess-friend\engines\`. You can also set its path in **Settings → Engine**, or just have `stockfish.exe` on your PATH.
+### Set up
+
+1. **🐟 Stockfish.** The Android app includes it. On desktop, any of these works:
+   - **macOS:** `brew install stockfish`
+   - **Debian or Ubuntu:** `sudo apt install stockfish`
+   - **Windows, or anywhere:** [download it](https://stockfishchess.org/download/) and put the `stockfish*` program in the `.chess-friend/engines` folder in your home folder (`%USERPROFILE%\.chess-friend\engines\` on Windows), or set its path in **Settings → Engine**.
 2. **💬 An LLM.** In **Settings → Provider**, choose OpenRouter, OpenAI, or Custom (any OpenAI-compatible server). Enter your API key and pick a model; **Browse models** lists what the provider offers.
 
 That's it. Make a move and say hi to your coach.
@@ -61,7 +84,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 | File | What it's for |
 | --- | --- |
 | `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
-| `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
+| `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). On macOS and Linux there is no such file: keys are saved **unencrypted** in `settings.json`, readable only by your user account. To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
 | `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
 | `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |
@@ -127,10 +150,10 @@ core       game, positions, moves (wraps chesslib)
 .\gradlew.bat :androidApp:assembleDebug
 ```
 
-Stockfish isn't bundled in the Android app yet: free play and the coach work without it.
-After changing the logo, regenerate the launcher icon with `.\gradlew.bat :app:androidIcons`.
+The build downloads the official Stockfish for Android and bundles it.
+After changing the logo, regenerate the icons with `.\gradlew.bat :app:androidIcons :app:desktopIcons`.
 
-**Build the Windows installer** (an MSI in `app/build/compose/binaries/main/msi/`, with its own Java runtime)
+**Build a desktop installer** (in `app/build/compose/binaries/main/`, with its own Java runtime). Each one only builds on its own system: `packageMsi` on Windows, `packageDmg` on macOS, `packageDeb` on Linux.
 
 ```powershell
 .\gradlew.bat :app:packageMsi
@@ -144,7 +167,29 @@ After changing the logo, regenerate the launcher icon with `.\gradlew.bat :app:a
 
 ---
 
-## 📦 Releasing the Android app
+## 📦 Releasing
+
+GitHub Actions builds every package ([`release.yml`](.github/workflows/release.yml)):
+
+1. **Set the version** in `gradle.properties`: `chessfriend.version` (1.0.0 or higher, for macOS) and `chessfriend.versionCode`, which must go up by one with every release. Commit and push.
+2. **Rehearse** (optional): on the **Actions** tab, pick **Release → Run workflow**. It builds everything without making a release.
+3. **Tag it** with the same version: `git tag v1.0.0`, then `git push origin v1.0.0`.
+4. **Try the files** from the draft on the Releases page, then publish it.
+
+The Android build needs two repository secrets (**Settings → Secrets and variables → Actions**):
+
+| Secret | Value |
+| --- | --- |
+| `CHESS_FRIEND_KEYSTORE_BASE64` | `release.jks` encoded as base64 |
+| `CHESS_FRIEND_KEYSTORE_PASSWORD` | Its password |
+
+This copies the first one to the clipboard:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.chess-friend-keys\release.jks")) | Set-Clipboard
+```
+
+### The Android key, and building the APK yourself
 
 Release APKs are signed with one key that lives outside the repo, in `~/.chess-friend-keys/`.
 Every release must use the same key: phones refuse an update signed with any other.
@@ -163,8 +208,6 @@ $env:CHESS_FRIEND_KEYSTORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Hos
 ```
 
 or for good, as `keystore.password=...` in `~/.chess-friend-keys/signing.properties`.
-
-**Set the version** in `gradle.properties`: `chessfriend.version` (shown in the app and on the desktop installer) and `chessfriend.versionCode`, which must go up by one with every release.
 
 **Build the signed APK** (in `androidApp/build/outputs/apk/release/`)
 

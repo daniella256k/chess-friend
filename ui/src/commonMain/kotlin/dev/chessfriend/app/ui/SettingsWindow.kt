@@ -131,7 +131,7 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
         modifier = Modifier.fillMaxWidth(),
         supportingText = {
             Text(
-                (if (controller.keysEncrypted) "Saved encrypted ($secretStorageName)." else "Saved in settings.json.") +
+                (if (controller.keysEncrypted) "Saved encrypted ($secretStorageName)." else "Saved unencrypted in settings.json, in your user folder.") +
                     if (environmentKeys) " Or write \${env:OPENROUTER_API_KEY} to read it from the environment." else "",
             )
         },
@@ -197,7 +197,7 @@ private fun EngineTab(controller: AppController, s: AppSettings, set: (AppSettin
                 }) { Text("Browse") }
             }
         }
-        Hint("Leave blank to use stockfish*.exe from ${controller.enginesDir} or PATH.")
+        Hint("Leave blank to use Stockfish from ${controller.enginesDir} or PATH.")
     }
     IntSlider("Search depth", e.depth, 6..30) { set(s.copy(engine = e.copy(depth = it))) }
     IntSlider("Lines (MultiPV)", e.multiPv, 1..5) { set(s.copy(engine = e.copy(multiPv = it))) }

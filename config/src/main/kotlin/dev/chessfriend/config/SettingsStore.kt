@@ -7,6 +7,8 @@ import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFileAttributeView
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Base64
@@ -23,7 +25,8 @@ interface SecretCodec {
  * Following red-ledger: API keys go to a separate `api-keys.json`, encrypted
  * with [codec] when there is one, and `settings.json` holds them blank. A key
  * written as `${env:NAME}` stays in `settings.json` as written and is read
- * from the environment at use. Writes are atomic (temp file + rename), and a
+ * from the environment at use. Without a codec (macOS, Linux) keys stay in
+ * `settings.json`, which only the user's own account can read. Writes are atomic (temp file + rename), and a
  * corrupt settings file is copied aside rather than lost.
  */
 class SettingsStore(
@@ -43,7 +46,8 @@ class SettingsStore(
                 json.decodeFromString<AppSettings>(settingsFile.readText())
             } catch (e: Exception) {
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-                settingsFile.copyTo(File(dir, "settings.corrupt-$stamp.json"), overwrite = true)
+                // Through writeAtomic, so the copy is private too: it may hold keys.
+                writeAtomic(File(dir, "settings.corrupt-$stamp.json"), settingsFile.readText())
                 AppSettings()
             }
         } else AppSettings()
@@ -117,6 +121,10 @@ class SettingsStore(
 
         internal fun writeAtomic(file: File, content: String) {
             val tmp = File(file.parentFile, file.name + ".tmp")
+            // Private from the start, so the content is never briefly readable by other users.
+            tmp.delete()
+            tmp.createNewFile()
+            makePrivate(tmp)
             tmp.writeText(content)
             try {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -125,8 +133,15 @@ class SettingsStore(
             } catch (_: java.io.IOException) {
                 // Windows refuses to replace a file another process holds open (antivirus, sync clients).
                 file.writeText(content)
+                makePrivate(file)
                 tmp.delete()
             }
+        }
+
+        /** Owner-only access (chmod 600). Windows has no such permissions: there, the user folder is already private. */
+        private fun makePrivate(file: File) {
+            val view = Files.getFileAttributeView(file.toPath(), PosixFileAttributeView::class.java) ?: return
+            runCatching { view.setPermissions(PosixFilePermissions.fromString("rw-------")) }
         }
     }
 }
