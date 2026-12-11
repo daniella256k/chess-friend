@@ -31,6 +31,38 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.GameStatus
+import dev.chessfriend.config.PlaySettings
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 
 @Composable
 fun App(controller: AppController) {
@@ -38,8 +70,25 @@ fun App(controller: AppController) {
     // Engine lines start hidden so the top move isn't always in view; one toggle for both layouts.
     var engineShown by remember { mutableStateOf(false) }
     val toggleEngine = { engineShown = !engineShown }
+    // Compose keeps a field focused when you click elsewhere; for the inline Elo field,
+    // a press anywhere outside it ends the edit (which saves what was typed).
+    val editingBounds = remember { mutableStateOf<Rect?>(null) }
+    val focusManager = LocalFocusManager.current
+    var surfaceCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     ChessFriendTheme {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        CompositionLocalProvider(LocalEditingBounds provides editingBounds) { Surface(
+            Modifier.fillMaxSize()
+                .onGloballyPositioned { surfaceCoords = it }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val bounds = editingBounds.value ?: return@awaitEachGesture
+                        val atRoot = surfaceCoords?.localToRoot(down.position) ?: down.position
+                        if (!bounds.contains(atRoot)) focusManager.clearFocus()
+                    }
+                },
+            color = MaterialTheme.colorScheme.background,
+        ) {
             // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
             // the coach keeps a usable width, the moves column drops out first, the board takes the rest.
             BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
@@ -53,11 +102,14 @@ fun App(controller: AppController) {
                     CoachPanel(controller, onOpenSettings = { settingsOpen = true }, modifier = Modifier.width(coachWidth).fillMaxHeight())
                 }
             }
-        }
+        } }
         if (settingsOpen) SettingsWindow(controller, onClose = { settingsOpen = false })
         controller.pendingPromotion?.let { PromotionDialog(controller.board.sideToMove, controller::choosePromotion) }
     }
 }
+
+/** Where the field being edited sits (in root coordinates), or null when nothing is being edited. */
+private val LocalEditingBounds = staticCompositionLocalOf<MutableState<Rect?>> { mutableStateOf(null) }
 
 @Composable
 private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
@@ -138,9 +190,19 @@ private fun GameControls(controller: AppController) {
         RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
         // Play-mode toggles: filled when on, outlined when off.
         RowButton(
-            if (play.vsEngine) "Vs Stockfish ${play.engineElo}" else "Free Play",
-            { controller.saveSettings(controller.settings.copy(play = play.copy(vsEngine = !play.vsEngine))) },
+            if (play.vsEngine) "Vs Stockfish" else "Free Play",
+            {
+                // Read settings fresh: an Elo edit may have been saved by this same click.
+                val s = controller.settings
+                controller.saveSettings(s.copy(play = s.play.copy(vsEngine = !s.play.vsEngine)))
+            },
             style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
+            trailing = if (!play.vsEngine) null else { font ->
+                EloField(play.engineElo, font) { elo ->
+                    val s = controller.settings
+                    controller.saveSettings(s.copy(play = s.play.copy(engineElo = elo)))
+                }
+            },
         )
         // Swaps sides mid-game and turns the board; New Game keeps the chosen colour.
         RowButton(
@@ -150,6 +212,70 @@ private fun GameControls(controller: AppController) {
         )
         RowButton("New Game", controller::newGame)
     }
+}
+
+/**
+ * The opponent's Elo, typed straight into the pill. Digits only, up to four; the
+ * field grows with what's typed. Enter or clicking away saves it, clamped to
+ * [PlaySettings.ELO_RANGE]; an empty field or Escape puts back the current setting.
+ */
+@Composable
+private fun EloField(elo: Int, fontSize: TextUnit, onCommit: (Int) -> Unit) {
+    var value by remember { mutableStateOf(TextFieldValue(elo.toString())) }
+    var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val editingBounds = LocalEditingBounds.current
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Whenever it isn't being edited, the field shows the saved setting.
+    LaunchedEffect(elo, focused) { if (!focused) value = TextFieldValue(elo.toString()) }
+
+    val color = LocalContentColor.current
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = fontSize, color = color))
+    val measurer = rememberTextMeasurer()
+    val width = with(LocalDensity.current) { measurer.measure(value.text.ifEmpty { "0" }, style).size.width.toDp() } + 2.dp
+
+    BasicTextField(
+        value = value,
+        onValueChange = { v ->
+            val digits = v.text.filter(Char::isDigit).take(4)
+            value = if (digits == v.text) v else v.copy(text = digits, selection = TextRange(digits.length))
+        },
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(color),
+        modifier = Modifier
+            .padding(start = 5.dp)
+            .width(width)
+            .onGloballyPositioned { c ->
+                coords = c
+                if (focused) editingBounds.value = c.boundsInRoot()
+            }
+            .onFocusChanged { state ->
+                if (state.isFocused && !focused) {
+                    // Select it all, so typing replaces the number.
+                    value = value.copy(selection = TextRange(0, value.text.length))
+                    editingBounds.value = coords?.boundsInRoot()
+                } else if (!state.isFocused && focused) {
+                    editingBounds.value = null
+                    // Whatever was typed counts; an empty field keeps the current setting.
+                    value.text.toIntOrNull()?.let { onCommit(it.coerceIn(PlaySettings.ELO_RANGE)) }
+                }
+                focused = state.isFocused
+            }
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.Enter, Key.NumPadEnter -> { focusManager.clearFocus(); true }
+                    Key.Escape -> { value = TextFieldValue(elo.toString()); focusManager.clearFocus(); true }
+                    else -> false
+                }
+            }
+            // A thin underline marks it as editable; full strength while typing.
+            .drawBehind {
+                val y = size.height + 1.dp.toPx()
+                drawLine(color.copy(alpha = if (focused) 0.9f else 0.35f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            },
+    )
 }
 
 @Composable

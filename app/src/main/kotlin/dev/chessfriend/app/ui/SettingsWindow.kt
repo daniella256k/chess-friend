@@ -202,7 +202,7 @@ private fun PlayTab(s: AppSettings, set: (AppSettings) -> Unit) {
     val p = s.play
     val b = s.board
     Toggle("Play against Stockfish", p.vsEngine) { set(s.copy(play = p.copy(vsEngine = it))) }
-    IntSlider("Opponent strength (Elo)", p.engineElo, 1320..3190, step = 10) { set(s.copy(play = p.copy(engineElo = it))) }
+    IntSlider("Opponent strength (Elo)", p.engineElo, dev.chessfriend.config.PlaySettings.ELO_RANGE, step = 10) { set(s.copy(play = p.copy(engineElo = it))) }
     Hint("Stockfish's limited-strength mode goes down to 1320.")
     IntSlider("Opponent think time (ms)", p.engineMovetimeMs.toInt(), 100..5000, step = 100) { set(s.copy(play = p.copy(engineMovetimeMs = it.toLong()))) }
     SectionTitle("Board")

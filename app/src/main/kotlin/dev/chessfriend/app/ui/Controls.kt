@@ -90,11 +90,16 @@ fun RowButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: RowButtonStyle = RowButtonStyle.Outlined,
+    /** Extra content after the label, given the row's current font size (e.g. an inline field). */
+    trailing: (@Composable (TextUnit) -> Unit)? = null,
 ) {
     val step = LocalStep.current
     val padding = PaddingValues(horizontal = step.padding, vertical = 8.dp)
     val mod = modifier.heightIn(min = 40.dp)
-    val label: @Composable () -> Unit = { Text(text, fontSize = step.font, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) }
+    val label: @Composable () -> Unit = {
+        Text(text, fontSize = step.font, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+        trailing?.invoke(step.font)
+    }
     when (style) {
         RowButtonStyle.Outlined -> OutlinedButton(
             onClick, mod, enabled, shape = ButtonShape, contentPadding = padding,

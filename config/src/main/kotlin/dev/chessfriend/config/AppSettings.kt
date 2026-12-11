@@ -113,7 +113,12 @@ data class PlaySettings(
     val playerColor: Color = Color.WHITE,
     val engineElo: Int = 1500,
     val engineMovetimeMs: Long = 400,
-)
+) {
+    companion object {
+        /** What the UI offers: Stockfish's limited-strength mode goes down to 1320. */
+        val ELO_RANGE = 1320..3190
+    }
+}
 
 @Serializable
 data class BoardSettings(
