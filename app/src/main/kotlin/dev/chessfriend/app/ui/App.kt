@@ -64,9 +64,8 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
     val board = controller.board
     val settings = controller.settings
     Column(modifier) {
-        // Sized to its content (fill = false) so the controls sit right under the board
-        // and any spare height collects at the bottom, not between board and buttons.
-        BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+        // Takes all spare height (the board stays at its top), so the controls sit at the bottom of the window.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val barSpace = if (settings.board.showEvalBar) 30.dp else 0.dp
             val statusHeight = 28.dp
             val statusGap = 8.dp
@@ -141,19 +140,19 @@ private fun GameControls(controller: AppController) {
     val play = controller.settings.play
     val hasMoves = controller.board.moves.isNotEmpty()
     ShrinkRow(Modifier.fillMaxWidth()) {
-        RowButton("New game", controller::newGame)
+        RowButton("New Game", controller::newGame)
         RowButton("Undo", controller::undo, enabled = hasMoves)
         RowButton("Flip", controller::flip)
         RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
         // Play-mode toggles: filled when on, outlined when off.
         RowButton(
-            if (play.vsEngine) "vs Stockfish ${play.engineElo}" else "Free play",
+            if (play.vsEngine) "Vs Stockfish ${play.engineElo}" else "Free Play",
             { controller.saveSettings(controller.settings.copy(play = play.copy(vsEngine = !play.vsEngine))) },
             style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
         )
         if (play.vsEngine) {
             RowButton(
-                "I play ${if (play.playerColor == Color.WHITE) "White" else "Black"}",
+                "I Play ${if (play.playerColor == Color.WHITE) "White" else "Black"}",
                 {
                     controller.saveSettings(controller.settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
                     controller.newGame()

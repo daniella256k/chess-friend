@@ -76,10 +76,10 @@ fun CoachPanel(controller: AppController, onOpenSettings: () -> Unit, modifier: 
         }
         Spacer(Modifier.height(8.dp))
         ShrinkRow(Modifier.fillMaxWidth()) {
-            RowButton("Review last move", controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy)
-            RowButton("Assess position", controller::reviewPosition, enabled = !controller.coachBusy)
+            RowButton("Review Last Move", controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy)
+            RowButton("Assess Position", controller::reviewPosition, enabled = !controller.coachBusy)
             if (controller.coachBusy) RowButton("Stop", controller::stopCoach, style = RowButtonStyle.Text)
-            else RowButton("Clear chat", controller::clearChat, enabled = entries.isNotEmpty(), style = RowButtonStyle.Text)
+            else RowButton("Clear Chat", controller::clearChat, enabled = entries.isNotEmpty(), style = RowButtonStyle.Text)
         }
         Spacer(Modifier.height(6.dp))
         QuestionInput(onSend = controller::ask)
