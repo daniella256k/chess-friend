@@ -35,11 +35,11 @@ fun main(args: Array<String>) {
 
     // A chat history: two older turns (should collapse) and a long latest one.
     val long = (1..6).joinToString("\n\n") { "**Point $it.** The knight on g5 is loose: after ...Qxg5 White has lost a piece for a pawn, and the queen now eyes d2 and g2. Look for checks, captures and threats before every move." }
-    controller.coachEntries += CoachEntry(1, EntryKind.MOVE_REVIEW, "Review of 1. e4 and 1... c5", text = "**Solid start.** 1. e4 claims the center.\n\nStockfish answered with the Sicilian.")
+    controller.coachEntries += CoachEntry(1, EntryKind.MOVE_REVIEW, "Review of 1. e4 c5", text = "**Solid start.** 1. e4 claims the center.\n\nStockfish answered with the Sicilian.")
     controller.coachEntries += CoachEntry(2, EntryKind.QUESTION, "You", text = "Why not 2. Bc4?")
     controller.coachEntries += CoachEntry(3, EntryKind.ANSWER, "Coach", text = "It's playable, but against the Sicilian the bishop bites on granite after ...e6.")
     controller.coachEntries += CoachEntry(
-        4, EntryKind.MOVE_REVIEW, "Review of 3. Ng5 and 3... Qxg5, a much longer title to test truncation",
+        4, EntryKind.MOVE_REVIEW, "Review of 3. Ng5 Qxg5, a much longer title to test truncation",
         text = long, classification = dev.chessfriend.analysis.MoveClass.BLUNDER, usage = "2461 tokens in, 1848 out", prompt = "brief",
     )
 

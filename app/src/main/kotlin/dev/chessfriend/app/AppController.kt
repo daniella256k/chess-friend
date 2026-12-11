@@ -344,7 +344,7 @@ class AppController(
             val reply = awaitReply()
             update(entryId) {
                 it.copy(
-                    title = if (reply != null) "Review of ${record.numberedSan} and ${reply.numberedSan}" else it.title,
+                    title = if (reply != null) "Review of ${record.numberedSan} ${if (reply.color == Color.BLACK) reply.san else reply.numberedSan}" else it.title,
                     status = "Analysing",
                 )
             }
