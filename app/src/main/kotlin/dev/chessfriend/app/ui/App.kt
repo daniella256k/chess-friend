@@ -113,15 +113,9 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
 @Composable
 private fun StatusLine(controller: AppController, modifier: Modifier) {
     val board = controller.board
-    val text = when (val s = board.status) {
-        GameStatus.Ongoing -> when {
-            controller.engineThinking -> "Stockfish is thinking"
-            else -> "${board.sideToMove.displayName} to move"
-        }
-        else -> s.describe().replaceFirstChar { it.uppercase() }
-    }
+    val turn = turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        TurnBadge(turn)
         val (engineText, isError) = when (val e = controller.engineStatus) {
             EngineStatus.Starting -> "Starting engine" to false
             is EngineStatus.Ready -> e.name to false
