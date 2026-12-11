@@ -14,6 +14,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.markdown.renderer.m3)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 compose.desktop {
@@ -36,9 +37,6 @@ tasks.register<JavaExec>("snapshot") {
     args(providers.gradleProperty("out").getOrElse(layout.buildDirectory.file("snapshot.png").get().asFile.absolutePath))
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
-
-// The test source set only holds the snapshot tool for now.
-tasks.test { failOnNoDiscoveredTests = false }
 
 // End-to-end turn check against the real config: costs real LLM tokens.
 tasks.register<JavaExec>("liveCheck") {

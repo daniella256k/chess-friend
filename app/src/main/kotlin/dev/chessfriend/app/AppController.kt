@@ -141,7 +141,7 @@ class AppController(
     private var opponentEngine: UciEngine? = null
     private var analyzer = Analyzer(null)
     private val briefBuilder = BriefBuilder()
-    private val moveInsights = mutableMapOf<Int, MoveInsight>()
+    private val moveInsights = MoveInsightCache()
     private val session: CoachSession
 
     private var gameGeneration = 0
@@ -192,7 +192,7 @@ class AppController(
         cancelGameJobs()
         gameGeneration++
         game = Game()
-        moveInsights.clear()
+        moveInsights.invalidate()
         moveClasses = emptyMap()
         reviewedPlies = 0
         session.clear()
@@ -322,10 +322,12 @@ class AppController(
     /** Classifies [record] (cheap: positions are cached) and refreshes the current eval. */
     private fun analyse(record: MoveRecord) {
         val generation = gameGeneration
+        val analysisGeneration = moveInsights.generation
         scope.launch {
             try {
                 val insight = insightFor(record)
-                if (generation != gameGeneration) return@launch
+                // An invalidation since we started means this came from the old analyzer or settings.
+                if (generation != gameGeneration || analysisGeneration != moveInsights.generation) return@launch
                 if (analyzer.hasEngine) moveClasses = moveClasses + (record.ply to insight.classification)
                 if (game.position.fen == record.fenAfter) currentInsight = insight.after
             } catch (e: CancellationException) {
@@ -336,8 +338,20 @@ class AppController(
         }
     }
 
-    private suspend fun insightFor(record: MoveRecord): MoveInsight =
-        moveInsights[record.ply]?.takeIf { it.move == record } ?: analyzer.move(record).also { moveInsights[record.ply] = it }
+    private suspend fun insightFor(record: MoveRecord): MoveInsight = moveInsights.get(record) { analyzer.move(it) }
+
+    /**
+     * Drops every insight and classification and analyses the game again:
+     * after the analyzer or its settings change, the cached ones are stale
+     * (engine-less GOOD with no evals, or old depth and thresholds).
+     */
+    private fun invalidateAnalysis() {
+        moveInsights.invalidate()
+        moveClasses = emptyMap()
+        currentInsight = null
+        game.moves.forEach { analyse(it) }
+        refreshEval()
+    }
 
     private fun refreshEval() {
         val fen = game.position.fen
@@ -562,9 +576,11 @@ class AppController(
         applyNonEngineSettings(settings)
         if (old.engine.copy(depth = 0, movetimeMs = 0, multiPv = 0) != settings.engine.copy(depth = 0, movetimeMs = 0, multiPv = 0)) {
             startEngines()
-        } else if (old.engine != settings.engine) {
-            analyzer.clearCache()
-            refreshEval()
+        } else {
+            if (old.engine != settings.engine) analyzer.clearCache()
+            // Thresholds count too: they change classifications, not positions, so that re-run is cheap.
+            if (analysisSettings(old) != analysisSettings(settings)) invalidateAnalysis()
+            else if (old.engine != settings.engine) refreshEval()
         }
         if (old.play != settings.play && !engineThinking) maybeEngineMove()
     }
@@ -612,7 +628,7 @@ class AppController(
             val file = EngineLocator.find(engineSettings.path, listOf(AppPaths.engines))
             if (file == null) {
                 engineStatus = EngineStatus.Missing("Stockfish not found. Set its path in Settings, Engine tab.")
-                refreshEval()
+                invalidateAnalysis()
                 return@launch
             }
             try {
@@ -623,11 +639,12 @@ class AppController(
                 opponentEngine = o
                 analyzer = Analyzer(a, analysisSettings(settings))
                 engineStatus = EngineStatus.Ready(a.name)
-                refreshEval()
-                game.moves.forEach { analyse(it) }
+                invalidateAnalysis()
                 maybeEngineMove()
             } catch (e: Exception) {
                 engineStatus = EngineStatus.Missing(e.message ?: "Engine failed to start")
+                // The engine-less analyzer stays: insights from the previous engine no longer apply.
+                invalidateAnalysis()
             }
         }
     }
