@@ -297,7 +297,13 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
         } else if (entry.text.isNotEmpty()) {
             SelectionContainer { Markdown(content = entry.text) }
         } else if (entry.streaming && entry.error == null) {
-            Text(entry.status ?: "Thinking", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            // Styled apart from the grey "Show …" toggles above so the live status stands out.
+            Text(
+                (entry.status ?: "Thinking") + "…",
+                Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                fontStyle = FontStyle.Italic, fontWeight = FontWeight.Medium,
+            )
         }
 
         entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -308,7 +314,7 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
 private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: Boolean) {
     var open by remember { mutableStateOf(startOpen) }
     Text(
-        (if (open) "Hide " else "Show ") + label.replaceFirstChar { it.lowercase() },
+        (if (open) "▾ Hide " else "▸ Show ") + label.replaceFirstChar { it.lowercase() },
         Modifier.clickable { open = !open }.padding(vertical = 4.dp),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
