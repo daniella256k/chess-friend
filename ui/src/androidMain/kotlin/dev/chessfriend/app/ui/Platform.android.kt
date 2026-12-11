@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import java.io.File
 
-// Phase 2 replaces these dialogs with in-app pages; Phase 3 adds the piece images.
+// On phones, settings and promotion open in-app (PhoneApp); PlatformDialog is only used by the wide layout.
 
 @Composable
 actual fun PlatformDialog(
@@ -32,11 +32,18 @@ actual fun VerticalScrollbar(state: ScrollState, modifier: Modifier) {}
 @Composable
 actual fun VerticalScrollbar(state: LazyListState, modifier: Modifier) {}
 
-actual fun loadResourceSvg(path: String, density: Density): Painter =
-    // Android can't draw SVG files: the pieces will ship as vector drawables.
-    TODO("Piece and logo images on Android (phase 3): $path")
+/** Android can't draw SVG files itself; [SimpleSvgPainter] covers what the piece sets use. */
+actual fun loadResourceSvg(path: String, density: Density): Painter {
+    val stream = SimpleSvgPainter::class.java.classLoader?.getResourceAsStream(path) ?: error("Missing resource $path")
+    return SimpleSvgPainter.parse(stream.bufferedReader().use { it.readText() })
+}
 
 actual fun plainTextClip(text: String): ClipEntry = ClipEntry(ClipData.newPlainText("chess-friend", text))
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
+
+actual val secretStorageName: String = "Android Keystore"
 
 /** Android has no folder to show; prompts get an in-app editor instead. */
 actual val openFolder: ((File) -> Unit)? = null

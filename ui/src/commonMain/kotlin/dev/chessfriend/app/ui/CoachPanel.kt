@@ -74,9 +74,11 @@ fun CoachPanel(
     modifier: Modifier = Modifier,
     /** On phones, where the panel is a sheet: a handle on top that closes it on tap or a swipe down. */
     onCollapse: (() -> Unit)? = null,
+    /** Lets the handle drag the sheet; without it a swipe down just calls [onCollapse]. */
+    collapseDrag: Modifier? = null,
 ) {
     Column(modifier) {
-        onCollapse?.let { Handle(Modifier.clickable(onClick = it).swipe(onDown = it)) }
+        onCollapse?.let { Handle(Modifier.clickable(onClick = it).then(collapseDrag ?: Modifier.swipe(onDown = it))) }
         CoachHeader(controller, onOpenSettings)
         Spacer(Modifier.height(8.dp))
 

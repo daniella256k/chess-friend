@@ -48,6 +48,11 @@ actual fun loadResourceSvg(path: String, density: Density): Painter {
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun plainTextClip(text: String): ClipEntry = ClipEntry(java.awt.datatransfer.StringSelection(text))
 
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
+
+actual val secretStorageName: String = "Windows DPAPI"
+
 actual val openFolder: ((File) -> Unit)? = { dir ->
     runCatching { dir.mkdirs(); java.awt.Desktop.getDesktop().open(dir) }
 }

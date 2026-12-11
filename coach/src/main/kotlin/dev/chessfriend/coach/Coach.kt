@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.onEach
 
 /** `{{name}}` substitution. Unknown placeholders are left as written, so typos are visible. */
 object PromptTemplate {
-    private val pattern = Regex("""\{\{\s*([a-zA-Z0-9_]+)\s*}}""")
+    private val pattern = Regex("""\{\{\s*([a-zA-Z0-9_]+)\s*\}\}""") // braces escaped: Android's regex engine requires it
 
     fun render(template: String, vars: Map<String, String>): String =
         pattern.replace(template) { m -> vars[m.groupValues[1]] ?: m.value }

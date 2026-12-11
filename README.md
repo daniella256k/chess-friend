@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="ui/src/desktopMain/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wK.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/logo/logo.svg" width="40" alt="chess-friend logo">
+<img src="ui/src/commonMain/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/wK.svg" width="40" alt=""><img src="ui/src/commonMain/resources/logo/logo.svg" width="40" alt="chess-friend logo">
 
 # chess-friend
 
@@ -95,6 +95,7 @@ A Gradle multi-module Kotlin/JVM project. Dependencies only point downward:
 module     what's inside                                    depends on
 ────────── ──────────────────────────────────────────────── ───────────────
 app        desktop launcher: window, icon                    ui
+androidApp Android launcher: activity, Keystore keys          ui
 ui         Compose UI, AppController (state holder);       config
            shared by desktop and Android
 config     settings.json, encrypted keys, prompt files      coach
@@ -120,6 +121,15 @@ core       game, positions, moves (wraps chesslib)
 .\gradlew.bat test
 ```
 
+**Build the Android app** (an APK in `androidApp/build/outputs/apk/debug/`)
+
+```powershell
+.\gradlew.bat :androidApp:assembleDebug
+```
+
+Stockfish isn't bundled in the Android app yet: free play and the coach work without it.
+After changing the logo, regenerate the launcher icon with `.\gradlew.bat :app:androidIcons`.
+
 **Render the main screen to a PNG** (headless)
 
 ```powershell
@@ -136,12 +146,12 @@ chess-friend is free software: you can redistribute it and/or modify it under th
 
 **Credits**
 
-- The **mpchess** piece set (`ui/src/desktopMain/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
+- The **mpchess** piece set (`ui/src/commonMain/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
 - **Stockfish**, which the app runs as a separate program, is GPL-3.0.
 
 <div align="center">
 <br>
-<img src="ui/src/desktopMain/resources/pieces/mpchess/bK.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bQ.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bR.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bB.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bN.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bP.svg" width="28" alt="">
+<img src="ui/src/commonMain/resources/pieces/mpchess/bK.svg" width="28" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/bQ.svg" width="28" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/bR.svg" width="28" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/bB.svg" width="28" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/bN.svg" width="28" alt=""><img src="ui/src/commonMain/resources/pieces/mpchess/bP.svg" width="28" alt="">
 <br>
 <sub>good luck, have fun~</sub>
 </div>

@@ -37,6 +37,13 @@ expect fun loadResourceSvg(path: String, density: Density): Painter
 /** A clipboard entry holding plain text, for `LocalClipboard.current.setClipEntry`. */
 expect fun plainTextClip(text: String): ClipEntry
 
+/** Calls [onBack] for the system back gesture while [enabled]; desktop has none. */
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)
+
+/** What encrypts saved API keys, for the settings hint ("Windows DPAPI"). */
+expect val secretStorageName: String
+
 /** Opens a folder in the file manager; null where there's none to open, and the UI hides the button. */
 expect val openFolder: ((File) -> Unit)?
 

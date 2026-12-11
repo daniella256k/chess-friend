@@ -1,5 +1,8 @@
 package dev.chessfriend.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,11 +48,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +76,8 @@ import dev.chessfriend.app.EntryKind
 import dev.chessfriend.analysis.PositionInsight
 import dev.chessfriend.config.PlaySettings
 import dev.chessfriend.core.Color
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -83,21 +100,38 @@ fun PhoneApp(
     onOpenSettings: () -> Unit,
     coachOpenAtStart: Boolean = false,
 ) {
-    var coachOpen by remember { mutableStateOf(coachOpenAtStart) }
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(if (coachOpenAtStart) 1f else 0f) }
     var optionsOpen by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        if (coachOpen) {
-            CoachScreen(controller, onClose = { coachOpen = false }, onOpenSettings)
-        } else {
-            PlayScreen(
-                controller, engineShown, onToggleEngine,
-                onOpenCoach = { coachOpen = true },
-                onOpenOptions = { optionsOpen = true },
-                onOpenSettings = onOpenSettings,
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val sheet = remember(progress, scope, constraints.maxHeight) { CoachSheet(progress, scope, constraints.maxHeight.toFloat()) }
+        val slots = remember { BoardSlots() }
+        val p = progress.value
+        Box(Modifier.fillMaxSize().onGloballyPositioned { slots.origin = it.positionInRoot() }) {
+            // Both screens are laid out with an empty slot where the board goes; one board
+            // is then drawn on top, moving and shrinking between the two slots as the sheet moves.
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - progress.value }) {
+                PlayScreen(
+                    controller, engineShown, onToggleEngine,
+                    sheet = sheet,
+                    slots = slots,
+                    onOpenOptions = { optionsOpen = true },
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+            if (p > 0f) {
+                // Blocks touches to the board screen underneath while the coach is (partly) up.
+                Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                    CoachScreen(controller, sheet, slots, progress::value, onOpenSettings)
+                }
+            }
+            MorphingBoard(controller, sheet, slots, p)
         }
         if (optionsOpen) GameOptions(controller, onClose = { optionsOpen = false })
     }
+    // Back closes what's open, most recent first, before it leaves the app.
+    PlatformBackHandler(enabled = progress.targetValue > 0f) { scope.launch { progress.animateTo(0f, SheetSpring) } }
+    PlatformBackHandler(enabled = optionsOpen) { optionsOpen = false }
 }
 
 @Composable
@@ -105,48 +139,47 @@ private fun PlayScreen(
     controller: AppController,
     engineShown: Boolean,
     onToggleEngine: () -> Unit,
-    onOpenCoach: () -> Unit,
+    sheet: CoachSheet,
+    slots: BoardSlots,
     onOpenOptions: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val onOpenCoach = sheet::open
     val board = controller.board
     val settings = controller.settings
     val topColor = if (controller.flipped) Color.WHITE else Color.BLACK
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The board takes the width, but leaves the coach card, ask field and bars room on short screens.
-        val boardSide = minOf(maxWidth - 12.dp, maxHeight - 430.dp).coerceAtLeast(200.dp)
-        Column(Modifier.fillMaxSize()) {
-            TopBar(controller, onOpenOptions, onOpenSettings)
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (settings.board.showEvalBar) {
-                    EvalStrip(controller.currentInsight, controller.flipped, Modifier.width(boardSide).height(14.dp))
-                    Spacer(Modifier.height(6.dp))
+    // No eval to show without an engine; the bar would sit at 50/50.
+    val showEval = settings.board.showEvalBar && controller.engineStatus is EngineStatus.Ready
+    Column(Modifier.fillMaxSize()) {
+        TopBar(controller, onOpenOptions, onOpenSettings)
+        // The board gets what's left after the bars, the move strip and a usable coach card.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val besideBoard = (if (showEval) 20.dp else 0.dp) + 48.dp + 76.dp
+            val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - 110.dp).coerceAtLeast(160.dp)
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (showEval) {
+                        EvalStrip(controller.currentInsight, controller.flipped, Modifier.width(boardSide).height(14.dp))
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    CapturedStrip(board.moves, topColor, Modifier.width(boardSide).height(20.dp))
+                    Spacer(Modifier.height(4.dp))
+                    // The board itself is drawn by MorphingBoard, over this slot.
+                    Spacer(Modifier.size(boardSide).onGloballyPositioned { slots.play = it.boundsInRoot() })
+                    Spacer(Modifier.height(4.dp))
+                    CapturedStrip(board.moves, topColor.opposite, Modifier.width(boardSide).height(20.dp))
                 }
-                CapturedStrip(board.moves, topColor, Modifier.width(boardSide).height(20.dp))
-                Spacer(Modifier.height(4.dp))
-                ChessBoard(
-                    fen = board.fen,
-                    flipped = controller.flipped,
-                    lastMove = board.lastMove?.let { it.move.from to it.move.to },
-                    interactive = controller.humanToMove,
-                    showCoordinates = settings.board.showCoordinates,
-                    showLegalMoves = settings.board.showLegalMoves,
-                    onMove = controller::onUserMove,
-                    modifier = Modifier.size(boardSide),
-                )
-                Spacer(Modifier.height(4.dp))
-                CapturedStrip(board.moves, topColor.opposite, Modifier.width(boardSide).height(20.dp))
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    MoveStrip(board.moves, controller.moveClasses, controller.currentInsight, board.opening, engineShown, onToggleEngine)
+                }
+                CoachPeek(controller, sheet, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp))
             }
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                MoveStrip(board.moves, controller.moveClasses, controller.currentInsight, board.opening, engineShown, onToggleEngine)
-            }
-            CoachPeek(controller, onOpenCoach, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp))
-            Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
-                QuestionInput(onSend = { controller.ask(it); onOpenCoach() })
-            }
-            Spacer(Modifier.height(6.dp))
-            BottomBar(controller, onOpenCoach)
         }
+        Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
+            QuestionInput(onSend = { controller.ask(it); onOpenCoach() })
+        }
+        Spacer(Modifier.height(6.dp))
+        BottomBar(controller, onOpenCoach)
     }
 }
 
@@ -168,7 +201,7 @@ private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenS
             IconButton(onOpenSettings, Modifier.size(48.dp)) { Icon(AppIcons.Settings, "Settings") }
         }
         (controller.engineStatus as? EngineStatus.Missing)?.let {
-            Text(it.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -206,7 +239,7 @@ private fun EvalStrip(insight: PositionInsight?, flipped: Boolean, modifier: Mod
 
 /** The latest coach message, cut to fit; tap or swipe up to open the full chat. */
 @Composable
-private fun CoachPeek(controller: AppController, onOpen: () -> Unit, modifier: Modifier) {
+private fun CoachPeek(controller: AppController, sheet: CoachSheet, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     val latest = controller.coachEntries.lastOrNull()
     Column(
@@ -214,16 +247,26 @@ private fun CoachPeek(controller: AppController, onOpen: () -> Unit, modifier: M
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .clickable(onClick = onOpen)
-            .swipe(onUp = onOpen)
+            .clickable(onClick = sheet::open)
+            .then(sheet.dragModifier())
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Handle()
         if (latest == null) {
-            Text("Make a move and I'll talk you through it.", fontSize = 14.sp)
-            controller.configProblem()?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+            // Nothing said yet: the invitation sits in the middle of the card.
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    "Make a move and I'll talk you through it.",
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                )
+                controller.configProblem()?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
             }
             return@Column
         }
@@ -263,25 +306,19 @@ private fun plainPreview(markdown: String): String =
 
 /** The coach open: a board thumbnail with the game state on top, the full coach panel below. */
 @Composable
-private fun CoachScreen(controller: AppController, onClose: () -> Unit, onOpenSettings: () -> Unit) {
+private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: BoardSlots, progress: () -> Float, onOpenSettings: () -> Unit) {
+    val onClose = sheet::close
     val board = controller.board
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Tap the thumbnail to go back to the full board.
-            Box(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClose)) {
-                ChessBoard(
-                    fen = board.fen,
-                    flipped = controller.flipped,
-                    lastMove = board.lastMove?.let { it.move.from to it.move.to },
-                    interactive = false,
-                    showCoordinates = false,
-                    showLegalMoves = false,
-                    onMove = { _, _ -> },
-                    modifier = Modifier.size(132.dp),
-                )
-            }
+        // Dragging the top row down pulls the sheet back down, like the handle.
+        Row(
+            Modifier.fillMaxWidth().then(sheet.dragModifier()).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The board shrinks into this slot (see MorphingBoard); tapping it goes back.
+            Spacer(Modifier.size(132.dp).onGloballyPositioned { slots.coach = it.boundsInRoot() })
             Spacer(Modifier.width(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.graphicsLayer { alpha = progress() }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san), Modifier.height(32.dp))
                 val insight = controller.currentInsight
                 insight?.lines?.firstOrNull()?.let {
@@ -301,11 +338,89 @@ private fun CoachScreen(controller: AppController, onClose: () -> Unit, onOpenSe
         CoachPanel(
             controller, onOpenSettings,
             Modifier.weight(1f).fillMaxWidth()
+                // The panel slides up from the bottom edge as the sheet opens.
+                .graphicsLayer { translationY = (1f - progress()) * size.height }
                 .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
             onCollapse = onClose,
+            collapseDrag = sheet.dragModifier(),
         )
+    }
+}
+
+/** Where the board sits on each screen, in root coordinates; null until laid out. */
+internal class BoardSlots {
+    var play by mutableStateOf<Rect?>(null)
+    var coach by mutableStateOf<Rect?>(null)
+    var origin by mutableStateOf(Offset.Zero)
+}
+
+/**
+ * The one board on the phone layout. At [p] = 0 it fills the play screen's slot
+ * and takes moves; as the coach sheet opens it glides and shrinks into the
+ * coach screen's thumbnail slot, where a tap or a drag down brings it back.
+ */
+@Composable
+private fun MorphingBoard(controller: AppController, sheet: CoachSheet, slots: BoardSlots, p: Float) {
+    val from = slots.play ?: return
+    val to = slots.coach ?: from
+    val rect = lerp(from, to, p).translate(-slots.origin)
+    val board = controller.board
+    val settings = controller.settings
+    val side = with(LocalDensity.current) { rect.width.toDp() }
+    val atRest = p == 0f
+    Box(
+        Modifier
+            .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+            .size(side)
+            .clip(RoundedCornerShape((6 * p).dp))
+            .then(if (atRest) Modifier else Modifier.clickable(onClick = sheet::close).then(sheet.dragModifier())),
+    ) {
+        ChessBoard(
+            fen = board.fen,
+            flipped = controller.flipped,
+            lastMove = board.lastMove?.let { it.move.from to it.move.to },
+            interactive = atRest && controller.humanToMove,
+            showCoordinates = settings.board.showCoordinates && p < 0.5f,
+            showLegalMoves = atRest && settings.board.showLegalMoves,
+            onMove = controller::onUserMove,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private val SheetSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+/**
+ * The coach sheet's position, 0 (board) to 1 (coach), shared by everything
+ * that can drag it: it follows the finger, then springs open or shut
+ * depending on how far and how fast it was flung.
+ */
+internal class CoachSheet(private val progress: Animatable<Float, *>, private val scope: CoroutineScope, private val heightPx: Float) {
+    fun open() { scope.launch { progress.animateTo(1f, SheetSpring) } }
+    fun close() { scope.launch { progress.animateTo(0f, SheetSpring) } }
+
+    private fun dragBy(deltaPx: Float) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            progress.snapTo((progress.value - deltaPx / heightPx).coerceIn(0f, 1f))
+        }
+    }
+
+    private suspend fun settle(velocityPx: Float) {
+        val fling = 600f // px/s: a quick flick decides, whatever the distance
+        val target = when {
+            velocityPx < -fling -> 1f
+            velocityPx > fling -> 0f
+            else -> if (progress.value > 0.5f) 1f else 0f
+        }
+        progress.animateTo(target, SheetSpring, initialVelocity = -velocityPx / heightPx)
+    }
+
+    @Composable
+    fun dragModifier(): Modifier {
+        val state = rememberDraggableState { dragBy(it) }
+        return Modifier.draggable(state, Orientation.Vertical, onDragStopped = { settle(it) })
     }
 }
 

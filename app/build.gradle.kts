@@ -50,3 +50,12 @@ tasks.register<JavaExec>("liveCheck") {
 
 // app's test sources are the snapshot and live-check runners above, not unit tests (those are in :ui).
 tasks.test { failOnNoDiscoveredTests = false }
+
+// The Android launcher icon, rendered from the logo (Android can't use the SVG itself).
+tasks.register<JavaExec>("androidIcons") {
+    group = "build"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.chessfriend.app.RenderAndroidIconsKt")
+    args(rootProject.file("androidApp/src/main/res").absolutePath)
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}

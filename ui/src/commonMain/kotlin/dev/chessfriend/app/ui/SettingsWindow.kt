@@ -123,7 +123,7 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
         modifier = Modifier.fillMaxWidth(),
         supportingText = {
             Text(
-                (if (controller.keysEncrypted) "Saved encrypted (Windows DPAPI). " else "Saved in settings.json. ") +
+                (if (controller.keysEncrypted) "Saved encrypted ($secretStorageName). " else "Saved in settings.json. ") +
                     "Or write \${env:OPENROUTER_API_KEY} to read it from the environment.",
             )
         },

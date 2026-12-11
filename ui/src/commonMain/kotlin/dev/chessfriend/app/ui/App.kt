@@ -101,6 +101,7 @@ fun App(
                     // Phones: settings and promotion stay inside the app instead of opening windows.
                     PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, coachOpenAtStart = phoneCoachOpen)
                     if (settingsOpen) SettingsPage(controller, onClose = { settingsOpen = false })
+                    PlatformBackHandler(enabled = settingsOpen) { settingsOpen = false }
                     controller.pendingPromotion?.let { PromotionOverlay(controller.board.sideToMove, controller::choosePromotion) }
                 } else {
                     WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true })

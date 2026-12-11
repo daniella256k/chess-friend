@@ -16,6 +16,7 @@ import dev.chessfriend.coach.BriefSettings
 import dev.chessfriend.coach.CoachSession
 import dev.chessfriend.coach.CoachSettings
 import dev.chessfriend.config.AppPaths
+import dev.chessfriend.config.EngineSettings
 import dev.chessfriend.config.AppSettings
 import dev.chessfriend.config.PromptLibrary
 import dev.chessfriend.config.SettingsStore
@@ -49,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /** What the board shows. Rebuilt after every change to the game. */
@@ -97,8 +99,14 @@ data class CoachEntry(
  * thread (its [scope] uses Dispatchers.Main).
  */
 class AppController(
-    private val store: SettingsStore = SettingsStore(AppPaths.home),
-    private val prompts: PromptLibrary = PromptLibrary(AppPaths.prompts),
+    /** The config folder: settings.json, api-keys.json, prompts/ and (on desktop) engines/. */
+    val homeDir: File = AppPaths.home,
+    private val store: SettingsStore = SettingsStore(homeDir),
+    private val prompts: PromptLibrary = PromptLibrary(File(homeDir, "prompts")),
+    /** Finds the engine binary for the engine settings; null when there is none. */
+    private val findEngine: (EngineSettings) -> File? = { EngineLocator.find(it.path, listOf(File(homeDir, "engines").apply { mkdirs() })) },
+    /** Shown when [findEngine] finds nothing. */
+    private val engineMissingMessage: String = "Stockfish not found. Set its path in Settings, Engine tab.",
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OpenAiCompatibleProvider.defaultClient()
@@ -644,9 +652,8 @@ class AppController(
     }
 
     val keysEncrypted: Boolean get() = store.keysEncrypted
-    val homeDir get() = AppPaths.home
-    val promptsDir get() = AppPaths.prompts
-    val enginesDir get() = AppPaths.engines
+    val promptsDir get() = File(homeDir, "prompts")
+    val enginesDir get() = File(homeDir, "engines").apply { mkdirs() }
 
     private fun applyNonEngineSettings(s: AppSettings) {
         session.provider = createProvider(s)
@@ -670,9 +677,9 @@ class AppController(
         analyzer = Analyzer(null, analysisSettings(settings))
         scope.launch(Dispatchers.IO) { oldA?.close(); oldO?.close() }
         scope.launch {
-            val file = EngineLocator.find(engineSettings.path, listOf(AppPaths.engines))
+            val file = findEngine(engineSettings)
             if (file == null) {
-                engineStatus = EngineStatus.Missing("Stockfish not found. Set its path in Settings, Engine tab.")
+                engineStatus = EngineStatus.Missing(engineMissingMessage)
                 invalidateAnalysis()
                 return@launch
             }

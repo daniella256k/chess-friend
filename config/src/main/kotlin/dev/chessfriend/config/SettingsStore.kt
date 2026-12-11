@@ -103,7 +103,7 @@ class SettingsStore(
     private data class KeyFile(val encrypted: Boolean, val data: String)
 
     companion object {
-        private val REFERENCE = Regex("""\$\{env:([A-Za-z_][A-Za-z0-9_]*)}""")
+        private val REFERENCE = Regex("""\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}""") // braces escaped: Android's regex engine requires it
 
         fun isReference(value: String): Boolean = value.contains("\${")
 

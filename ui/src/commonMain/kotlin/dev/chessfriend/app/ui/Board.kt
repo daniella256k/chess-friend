@@ -192,6 +192,8 @@ private fun CoordLabel(text: String, at: Offset, onLight: Boolean, size: android
         Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) },
         color = if (onLight) Palette.darkSquare else Palette.lightSquare,
         fontSize = size,
+        // Line height = font size: the theme's taller default line put the bottom-row letters below the board on Android.
+        lineHeight = size,
         fontWeight = FontWeight.Bold,
     )
 }
@@ -206,6 +208,7 @@ fun PromotionDialog(color: Color, onPick: (PieceType?) -> Unit) {
 /** The promotion choice inside the app, for phones: the four pieces over a dimmed board. */
 @Composable
 fun PromotionOverlay(color: Color, onPick: (PieceType?) -> Unit) {
+    PlatformBackHandler { onPick(null) }
     Scrim(onDismiss = { onPick(null) }) {
         Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {

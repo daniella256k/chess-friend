@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#1C1A18</color>
+    <!-- The board's dark square, behind the logo in the launcher icon. -->
+    <color name="ic_launcher_background">#B88762</color>
+</resources>

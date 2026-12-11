@@ -13,7 +13,7 @@ kotlin {
     jvm("desktop")
     android {
         namespace = "dev.chessfriend.ui"
-        compileSdk = 36
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 26
         compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     }
@@ -28,6 +28,9 @@ kotlin {
             api(libs.compose.animation)
             api(libs.compose.material3)
             implementation(libs.markdown.renderer.m3)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
         }
         named("desktopTest").dependencies {
             implementation(libs.kotlin.test)

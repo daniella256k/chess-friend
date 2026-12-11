@@ -199,15 +199,12 @@ fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: Po
                 Spacer(Modifier.width(8.dp))
             }
         }
-        val line = insight?.lines?.firstOrNull()
-        if (line != null || !engineShown) {
-            val text = if (engineShown && line != null) "▾ ${line.eval.display()}  ${line.san.take(6).joinToString(" ")}" else "▸ Engine line"
-            Text(
-                text,
-                Modifier.clickable(onClick = onToggleEngine),
-                fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-        }
+        // A caret header like the desktop sidebar's: it stays put, so it can always close what it opened.
+        Text(
+            "${if (engineShown) "▾" else "▸"} ENGINE",
+            Modifier.clickable(onClick = onToggleEngine).padding(top = 6.dp, bottom = 4.dp, end = 24.dp),
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (engineShown) EngineLines(insight, Modifier.fillMaxWidth())
     }
 }
