@@ -20,6 +20,8 @@ class ChessFriendApp : Application() {
             // Stockfish is bundled as a native library (see androidApp/build.gradle.kts); the path setting doesn't apply.
             findEngine = { File(applicationInfo.nativeLibraryDir, "libstockfish.so").takeIf { it.isFile } },
             engineMissingMessage = "Stockfish is missing from this install. Reinstall the app.",
+            // Android may end the app whenever it's in the background: keep the game and chat.
+            sessionFile = File(home, "session.json"),
         )
     }
 

@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,7 +85,7 @@ fun CoachPanel(
 
         val entries = controller.coachEntries
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries)
+            if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries, onRetry = controller::retry.takeIf { !controller.coachBusy })
         }
         Spacer(Modifier.height(8.dp))
         ShrinkRow(Modifier.fillMaxWidth()) {
@@ -107,7 +108,7 @@ fun CoachPanel(
  * older cards collapse to one line and open on click.
  */
 @Composable
-private fun ChatList(entries: List<CoachEntry>) {
+private fun ChatList(entries: List<CoachEntry>, onRetry: ((Long) -> Unit)?) {
     val scroll = rememberScrollState()
     var follow by remember { mutableStateOf(true) }
     val opened = remember { mutableStateMapOf<Long, Boolean>() }
@@ -145,7 +146,9 @@ private fun ChatList(entries: List<CoachEntry>) {
             entries.forEachIndexed { index, entry ->
                 key(entry.id) {
                     val open = opened[entry.id] ?: (index >= latestStart || entry.streaming)
-                    if (open) EntryCard(entry, onCollapse = if (index < latestStart) ({ opened[entry.id] = false }) else null)
+                    // Only the newest reply can be retried: older ones were about an earlier moment of the game.
+                    val retry = onRetry?.takeIf { index == entries.lastIndex && entry.retryable }?.let { r -> { r(entry.id) } }
+                    if (open) EntryCard(entry, onCollapse = if (index < latestStart) ({ opened[entry.id] = false }) else null, onRetry = retry)
                     else CollapsedCard(entry) { opened[entry.id] = true }
                 }
             }
@@ -291,7 +294,7 @@ internal fun ClassChip(c: dev.chessfriend.analysis.MoveClass) {
 }
 
 @Composable
-private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
+private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (() -> Unit)? = null) {
     val isUser = entry.kind == EntryKind.QUESTION
     Column(
         Modifier.fillMaxWidth()
@@ -338,7 +341,12 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
         }
 
         entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }    }
+        entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        onRetry?.let {
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(onClick = it, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) { Text("Retry", fontSize = 13.sp) }
+        }
+    }
 }
 
 @Composable

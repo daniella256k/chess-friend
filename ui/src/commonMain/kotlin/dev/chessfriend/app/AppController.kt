@@ -50,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
@@ -91,6 +92,8 @@ data class CoachEntry(
     val timing: String? = null,
     /** For a move review: how many plies of the game it reaches. Taking any of them back removes it. */
     val coversPlies: Int? = null,
+    /** The reply failed, was stopped or was cut off: the newest such entry offers Retry. */
+    val retryable: Boolean = false,
 )
 
 /**
@@ -107,6 +110,8 @@ class AppController(
     private val findEngine: (EngineSettings) -> File? = { EngineLocator.find(it.path, listOf(File(homeDir, "engines").apply { mkdirs() })) },
     /** Shown when [findEngine] finds nothing. */
     private val engineMissingMessage: String = "Stockfish not found. Set its path in Settings, Engine tab.",
+    /** Where the game and chat are kept between runs (Android, which may kill the app); null = not kept. */
+    private val sessionFile: File? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OpenAiCompatibleProvider.defaultClient()
@@ -169,6 +174,8 @@ class AppController(
         }
         session = CoachSession(createProvider(settings), prompts.load(settings.coach.systemPrompt), coachSettings(settings))
         applyNonEngineSettings(settings)
+        // Before the engines start, so they analyse the restored game.
+        restoreSession()
         // The opening list takes a moment to load; do it now, off the UI thread.
         scope.launch(Dispatchers.IO) { Openings.preload() }
         startEngines()
@@ -408,6 +415,7 @@ class AppController(
     }
 
     private fun refresh() {
+        scheduleSave()
         board = snapshot()
         currentInsight = currentInsight?.takeIf { it.fen == board.fen }
         if (currentInsight == null) refreshEval()
@@ -440,9 +448,35 @@ class AppController(
         val q = question.trim()
         if (q.isEmpty()) return
         coachEntries += CoachEntry(ids.incrementAndGet(), EntryKind.QUESTION, "You", text = q)
+        answer(q)
+    }
+
+    private fun answer(question: String) {
         coachJob = launchCoach(EntryKind.ANSWER, "Coach") {
             val brief = briefForNow()
-            brief to session.question(brief, q, playerColor.displayName)
+            brief to session.question(brief, question, playerColor.displayName)
+        }
+    }
+
+    /**
+     * Asks again for a reply that failed, was stopped or was cut off: the
+     * entry is replaced by a fresh one for the game as it is now.
+     */
+    fun retry(id: Long) {
+        val index = coachEntries.indexOfFirst { it.id == id }
+        val entry = coachEntries.getOrNull(index) ?: return
+        if (!entry.retryable || coachBusy) return
+        coachEntries.removeAt(index)
+        when (entry.kind) {
+            EntryKind.ANSWER -> coachEntries.getOrNull(index - 1)?.takeIf { it.kind == EntryKind.QUESTION }?.let { answer(it.text) }
+            EntryKind.POSITION_REVIEW -> reviewPosition()
+            EntryKind.MOVE_REVIEW ->
+                // Moves not yet reviewed are what it was about; otherwise review the last move again.
+                if (game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size)).any { isStudentMove(it) }) {
+                    pendingReview?.cancel()
+                    startLiveReview()
+                } else reviewLastMove()
+            else -> {}
         }
     }
 
@@ -455,6 +489,7 @@ class AppController(
         stopCoach()
         session.clear()
         coachEntries.clear()
+        scheduleSave()
     }
 
     /** Reviews [record] together with the opponent's reply, which [awaitReply] supplies (it may still be on its way). */
@@ -538,15 +573,16 @@ class AppController(
                 onDone()
             } catch (e: CancellationException) {
                 when {
-                    id !in interrupted -> update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Stopped.") }
+                    id !in interrupted -> update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Stopped.", retryable = true) }
                     // Nothing said yet: drop the card, the next review covers these moves.
                     text.isEmpty() -> coachEntries.removeAll { it.id == id }
                     else -> update(id) { it.copy(streaming = false, status = null, notices = it.notices + "Interrupted by your next move; the next review covers these moves too.") }
                 }
                 throw e
             } catch (e: Exception) {
-                update(id) { it.copy(streaming = false, status = null, error = e.message ?: e.toString()) }
+                update(id) { it.copy(streaming = false, status = null, error = e.message ?: e.toString(), retryable = true) }
             } finally {
+                scheduleSave()
                 interrupted -= id
                 if (autoReviewEntry == id) autoReviewEntry = null
                 // Only the newest turn may clear the busy flag: a cancelled older one finishing late must not.
@@ -725,6 +761,53 @@ class AppController(
         val kind = s.provider.active
         val profile = s.provider.profile(kind)
         return OpenAiCompatibleProvider(ProviderConfig(kind, profile.baseUrl, store.resolveKey(profile.apiKey)), http)
+    }
+
+    // keeping the session
+
+    private var saveJob: Job? = null
+
+    /** Saves the game and chat shortly; changes in quick succession are saved together. */
+    private fun scheduleSave() {
+        if (sessionFile == null) return
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(800)
+            val text = encodeSession()
+            withContext(Dispatchers.IO) { runCatching { SessionStore.write(sessionFile, text) } }
+        }
+    }
+
+    /** Saves the game and chat now. */
+    fun saveSession() {
+        val file = sessionFile ?: return
+        saveJob?.cancel()
+        runCatching { SessionStore.write(file, encodeSession()) }
+    }
+
+    private fun encodeSession() = SessionStore.encode(game, reviewedPlies, coachEntries.toList(), session.taggedHistory)
+
+    private fun restoreSession() {
+        val file = sessionFile?.takeIf { it.isFile } ?: return
+        val saved = SessionStore.decode(file.readText()) ?: return
+        game = SessionStore.game(saved)
+        reviewedPlies = saved.reviewedPlies.coerceIn(0, game.moves.size)
+        val entries = SessionStore.entries(saved)
+        coachEntries.clear()
+        coachEntries += entries
+        val history = SessionStore.history(saved)
+        session.restore(history)
+        ids.set(maxOf(entries.maxOfOrNull { it.id } ?: 0, history.maxOfOrNull { it.first ?: 0 } ?: 0))
+        board = snapshot()
+    }
+
+    /** The app left the screen: save now, as the system may end it at any moment from here. */
+    fun onBackground() = saveSession()
+
+    /** The app is back on screen: restart Stockfish if the system ended it meanwhile. */
+    fun onForeground() {
+        val engines = listOfNotNull(analysisEngine, opponentEngine)
+        if (engines.any { !it.isAlive }) startEngines()
     }
 
     fun shutdown() {

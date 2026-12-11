@@ -73,6 +73,9 @@ class UciEngine private constructor(
         awaitReady()
     }
 
+    /** False once the engine process has exited, or the system killed it (as Android may, in the background). */
+    val isAlive: Boolean get() = process.isAlive
+
     override fun close() {
         runCatching { writer.write("quit\n"); writer.flush() }
         if (!process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly()

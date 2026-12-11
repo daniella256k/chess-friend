@@ -101,12 +101,13 @@ fun PhoneApp(
     coachOpenAtStart: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
-    val progress = remember { Animatable(if (coachOpenAtStart) 1f else 0f) }
+    // Bounded: a fling can make the spring overshoot, and a negative corner radius crashes.
+    val progress = remember { Animatable(if (coachOpenAtStart) 1f else 0f).apply { updateBounds(0f, 1f) } }
     var optionsOpen by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sheet = remember(progress, scope, constraints.maxHeight) { CoachSheet(progress, scope, constraints.maxHeight.toFloat()) }
         val slots = remember { BoardSlots() }
-        val p = progress.value
+        val p = progress.value.coerceIn(0f, 1f)
         Box(Modifier.fillMaxSize().onGloballyPositioned { slots.origin = it.positionInRoot() }) {
             // Both screens are laid out with an empty slot where the board goes; one board
             // is then drawn on top, moving and shrinking between the two slots as the sheet moves.
@@ -293,7 +294,8 @@ private fun CoachPeek(controller: AppController, sheet: CoachSheet, modifier: Mo
             else MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(4.dp))
-        Text("Tap or swipe up for the full chat", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        val hint = if (latest.retryable && !latest.streaming) "Didn't finish. Open the chat to retry" else "Tap or swipe up for the full chat"
+        Text(hint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 

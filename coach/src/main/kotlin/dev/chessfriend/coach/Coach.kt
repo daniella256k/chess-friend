@@ -58,6 +58,15 @@ class CoachSession(
 
     fun clear() = history.clear()
 
+    /** The history with each message's tag, for saving a chat between runs. */
+    val taggedHistory: List<Pair<Long?, ChatMessage>> get() = history.toList()
+
+    /** Replaces the history with a saved one (see [taggedHistory]). */
+    fun restore(saved: List<Pair<Long?, ChatMessage>>) {
+        history.clear()
+        history += saved
+    }
+
     /** Drops the exchanges sent with any of [tags], e.g. reviews of moves that were taken back. */
     fun forget(tags: Set<Long>) {
         history.removeAll { (tag, _) -> tag != null && tag in tags }
