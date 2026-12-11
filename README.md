@@ -62,7 +62,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 | --- | --- |
 | `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
 | `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
-| `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach`, `terse-gm` and `socratic`. |
+| `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
 | `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |
 
@@ -70,7 +70,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 
 - **Placeholders:** `{{brief}}`, `{{player}}`, `{{move}}`, `{{reply}}`, `{{moves}}`, `{{question}}`.
 - Text inside `<brief>...</brief>` is dropped from the chat history on later turns, so old positions don't pile up.
-- Prompt files are copied out on first run and never overwritten. **Delete one to get the default back.**
+- Default prompt files you haven't edited are updated when the app updates; ones you've edited are left alone. **Delete one to get the default back.**
 
 ### 🎛️ Request options
 

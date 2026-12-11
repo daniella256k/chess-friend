@@ -34,6 +34,12 @@ class PromptLibrary(private val dir: File) {
             }
             manifest[relative] = bundledHash
         }
+        // Retired defaults go too, unless edited: an edited copy (or one we never recorded) is the user's now.
+        for (name in RETIRED_SYSTEM) {
+            val relative = "system/$name.md"
+            val target = File(dir, relative)
+            if (target.isFile && manifest[relative] == sha256(target.readText()) && target.delete()) manifest.remove(relative)
+        }
         StoreIo.writeAtomic(manifestFile, json.encodeToString(manifest))
     }
 
@@ -70,7 +76,9 @@ class PromptLibrary(private val dir: File) {
             ?: error("Missing bundled prompt $relative")
 
     companion object {
-        val DEFAULT_SYSTEM = listOf("coach", "terse-gm", "socratic")
+        val DEFAULT_SYSTEM = listOf("coach", "annotator", "beginner")
+        /** Personas that used to ship. Unedited copies are removed on upgrade. */
+        val RETIRED_SYSTEM = listOf("terse-gm", "socratic")
         val TEMPLATES = listOf("move-review", "move-and-reply-review", "position-review", "question", "batch-review")
         private val json = Json { prettyPrint = true }
 

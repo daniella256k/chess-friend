@@ -86,7 +86,7 @@ class SettingsStoreTest {
         val dir = tempDir()
         val lib = PromptLibrary(dir)
         lib.ensureDefaults()
-        assertEquals(listOf("coach", "socratic", "terse-gm"), lib.systemPrompts())
+        assertEquals(listOf("annotator", "beginner", "coach"), lib.systemPrompts())
         lib.systemPromptFile("coach").writeText("Edited")
         lib.ensureDefaults()
         assertEquals("Edited", lib.load("coach").system)
@@ -123,6 +123,44 @@ class SettingsStoreTest {
         PromptLibrary(dir).ensureDefaults()
         assertEquals("something the user wrote", File(dir, "question.md").readText())
         assertTrue(File(dir, "move-and-reply-review.md").isFile, "new templates still appear")
+    }
+
+    /** Seeds defaults, then writes system/socratic.md as [text], recording [recorded] as its manifest hash (null: no entry). */
+    private fun withRetired(text: String, recorded: String?): File {
+        val dir = tempDir()
+        PromptLibrary(dir).ensureDefaults()
+        File(dir, "system/socratic.md").writeText(text)
+        val manifest = File(dir, ".defaults.json")
+        val m = kotlinx.serialization.json.Json.decodeFromString<Map<String, String>>(manifest.readText()) +
+            (recorded?.let { mapOf("system/socratic.md" to it) } ?: emptyMap())
+        manifest.writeText(kotlinx.serialization.json.Json.encodeToString(m))
+        PromptLibrary(dir).ensureDefaults()
+        return dir
+    }
+
+    private fun manifestOf(dir: File) =
+        kotlinx.serialization.json.Json.decodeFromString<Map<String, String>>(File(dir, ".defaults.json").readText())
+
+    @Test
+    fun `untouched retired persona is removed with its manifest entry`() {
+        val dir = withRetired("old socratic default", recorded = sha("old socratic default"))
+        assertFalse(File(dir, "system/socratic.md").exists())
+        assertFalse("system/socratic.md" in manifestOf(dir))
+        assertEquals(listOf("annotator", "beginner", "coach"), PromptLibrary(dir).systemPrompts())
+    }
+
+    @Test
+    fun `edited retired persona is kept`() {
+        val dir = withRetired("my socratic edit", recorded = sha("old socratic default"))
+        assertEquals("my socratic edit", File(dir, "system/socratic.md").readText())
+        assertTrue("socratic" in PromptLibrary(dir).systemPrompts())
+    }
+
+    @Test
+    fun `retired persona without manifest entry is kept`() {
+        val dir = withRetired("old socratic default", recorded = null)
+        assertEquals("old socratic default", File(dir, "system/socratic.md").readText())
+        assertFalse("system/socratic.md" in manifestOf(dir))
     }
 
     private fun sha(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

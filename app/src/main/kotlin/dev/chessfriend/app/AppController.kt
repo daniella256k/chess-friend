@@ -152,6 +152,9 @@ class AppController(
     init {
         prompts.ensureDefaults()
         personas = prompts.systemPrompts()
+        if (settings.coach.systemPrompt !in personas) {
+            settings = store.save(settings.copy(coach = settings.coach.copy(systemPrompt = "coach")))
+        }
         session = CoachSession(createProvider(settings), prompts.load(settings.coach.systemPrompt), coachSettings(settings))
         applyNonEngineSettings(settings)
         flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
@@ -198,7 +201,12 @@ class AppController(
         session.clear()
         coachEntries.clear()
         flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
-        scope.launch { runCatching { analysisEngine?.newGame(); opponentEngine?.newGame() } }
+        scope.launch {
+            // Best effort: a missing or crashed engine is already reported through engineStatus.
+            for (engine in listOfNotNull(analysisEngine, opponentEngine)) {
+                try { engine.newGame() } catch (e: Exception) { if (e is CancellationException) throw e }
+            }
+        }
         refresh()
         maybeEngineMove()
     }
@@ -590,6 +598,12 @@ class AppController(
     fun reloadPrompts() {
         personas = prompts.systemPrompts()
         session.prompts = prompts.load(settings.coach.systemPrompt)
+        dropStalePersona()
+    }
+
+    /** A retired or deleted persona falls back to the default, so the header matches what load() uses. */
+    private fun dropStalePersona() {
+        if (settings.coach.systemPrompt !in personas) selectPersona(PromptLibrary.DEFAULT_SYSTEM.first())
     }
 
     fun listModels(onResult: (Result<List<String>>) -> Unit, draft: AppSettings) {
