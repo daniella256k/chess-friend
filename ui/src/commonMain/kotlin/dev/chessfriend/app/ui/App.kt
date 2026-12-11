@@ -68,7 +68,11 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 
 @Composable
-fun App(controller: AppController) {
+fun App(
+    controller: AppController,
+    /** Phone layout only: start with the coach sheet open (for snapshots). */
+    phoneCoachOpen: Boolean = false,
+) {
     var settingsOpen by remember { mutableStateOf(false) }
     // Engine lines start hidden so the top move isn't always in view; one toggle for both layouts.
     var engineShown by remember { mutableStateOf(false) }
@@ -92,22 +96,37 @@ fun App(controller: AppController) {
                 },
             color = MaterialTheme.colorScheme.background,
         ) {
-            // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
-            // the coach keeps a usable width, the moves column drops out first, the board takes the rest.
-            BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
-                val gap = 16.dp
-                val showSide = maxWidth >= 1150.dp
-                val sideWidth = 210.dp
-                val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, modifier = Modifier.weight(1f).fillMaxHeight())
-                    if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight())
-                    CoachPanel(controller, onOpenSettings = { settingsOpen = true }, modifier = Modifier.width(coachWidth).fillMaxHeight())
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (usePhoneLayout(maxWidth, maxHeight)) {
+                    // Phones: settings and promotion stay inside the app instead of opening windows.
+                    PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, coachOpenAtStart = phoneCoachOpen)
+                    if (settingsOpen) SettingsPage(controller, onClose = { settingsOpen = false })
+                    controller.pendingPromotion?.let { PromotionOverlay(controller.board.sideToMove, controller::choosePromotion) }
+                } else {
+                    WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true })
+                    if (settingsOpen) SettingsWindow(controller, onClose = { settingsOpen = false })
+                    controller.pendingPromotion?.let { PromotionDialog(controller.board.sideToMove, controller::choosePromotion) }
                 }
             }
         } }
-        if (settingsOpen) SettingsWindow(controller, onClose = { settingsOpen = false })
-        controller.pendingPromotion?.let { PromotionDialog(controller.board.sideToMove, controller::choosePromotion) }
+    }
+}
+
+/** Desktop and tablets: board, moves (when there's room) and coach side by side. */
+@Composable
+private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEngine: () -> Unit, onOpenSettings: () -> Unit) {
+    // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
+    // the coach keeps a usable width, the moves column drops out first, the board takes the rest.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
+        val gap = 16.dp
+        val showSide = maxWidth >= 1150.dp
+        val sideWidth = 210.dp
+        val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, modifier = Modifier.weight(1f).fillMaxHeight())
+            if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight())
+            CoachPanel(controller, onOpenSettings = onOpenSettings, modifier = Modifier.width(coachWidth).fillMaxHeight())
+        }
     }
 }
 

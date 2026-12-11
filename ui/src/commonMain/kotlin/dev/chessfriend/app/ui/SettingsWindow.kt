@@ -16,7 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -52,6 +56,20 @@ import kotlin.math.roundToInt
 fun SettingsWindow(controller: AppController, onClose: () -> Unit) {
     PlatformDialog(title = "Settings", width = 720.dp, height = 680.dp, onClose = onClose) {
         SettingsContent(controller, onClose)
+    }
+}
+
+/** Settings as a full-screen page with a back button, for phones. */
+@Composable
+fun SettingsPage(controller: AppController, onClose: () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClose, Modifier.size(48.dp)) { Icon(AppIcons.Back, "Back") }
+                Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Box(Modifier.weight(1f)) { SettingsContent(controller, onClose) }
+        }
     }
 }
 

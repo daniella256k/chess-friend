@@ -1,10 +1,13 @@
 package dev.chessfriend.app
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import dev.chessfriend.app.ui.App
 import dev.chessfriend.app.ui.SettingsContent
+import dev.chessfriend.app.ui.SettingsPage
+import dev.chessfriend.app.ui.ChessFriendTheme
 import dev.chessfriend.core.Square
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -63,6 +66,22 @@ fun main(args: Array<String>) {
                 .writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         }
     }
+    // Phone and tablet layouts, sizes in dp: name-phone.png is a large phone in portrait (about an S21 Ultra).
+    fun shot(suffix: String, w: Int, h: Int, content: @Composable () -> Unit) {
+        ImageComposeScene(w, h, Density(1f), content = content).use { scene ->
+            var t = 0L
+            repeat(30) { scene.render(t); t += 100_000_000L }
+            File(out.parentFile, out.nameWithoutExtension + "-$suffix.png")
+                .writeBytes(scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+    }
+    shot("phone", 412, 915) { App(controller) }
+    shot("phone-coach", 412, 915) { App(controller, phoneCoachOpen = true) }
+    shot("phone-settings", 412, 915) { ChessFriendTheme { SettingsPage(controller, onClose = {}) } }
+    shot("phone-small", 360, 740) { App(controller) }
+    shot("phone-landscape", 915, 412) { App(controller) }
+    shot("tablet", 800, 1280) { App(controller) }
+
     // The window icons, side by side at each size: name-logo.png
     run {
         val icons = dev.chessfriend.app.ui.logoIconImages()

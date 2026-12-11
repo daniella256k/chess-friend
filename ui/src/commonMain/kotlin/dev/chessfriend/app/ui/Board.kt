@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -196,18 +198,36 @@ private fun CoordLabel(text: String, at: Offset, onLight: Boolean, size: android
 
 @Composable
 fun PromotionDialog(color: Color, onPick: (PieceType?) -> Unit) {
-    val pieces = rememberPieceSet()
     PlatformDialog(title = "Promote to", width = 380.dp, height = 150.dp, onClose = { onPick(null) }, resizable = false) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
-            Row(Modifier.padding(12.dp)) {
-                for (t in listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT)) {
-                    Box(
-                        Modifier.padding(4.dp).size(76.dp)
-                            .background(Palette.lightSquare, RoundedCornerShape(6.dp))
-                            .clickable { onPick(t) }
-                    ) {
-                        Image(pieces.getValue(Piece(color, t).code), t.displayName, Modifier.size(76.dp))
-                    }
+        PromotionChoices(color, onPick)
+    }
+}
+
+/** The promotion choice inside the app, for phones: the four pieces over a dimmed board. */
+@Composable
+fun PromotionOverlay(color: Color, onPick: (PieceType?) -> Unit) {
+    Scrim(onDismiss = { onPick(null) }) {
+        Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Promote to", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                PromotionChoices(color, onPick)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PromotionChoices(color: Color, onPick: (PieceType?) -> Unit) {
+    val pieces = rememberPieceSet()
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.padding(12.dp)) {
+            for (t in listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT)) {
+                Box(
+                    Modifier.padding(4.dp).size(76.dp)
+                        .background(Palette.lightSquare, RoundedCornerShape(6.dp))
+                        .clickable { onPick(t) }
+                ) {
+                    Image(pieces.getValue(Piece(color, t).code), t.displayName, Modifier.size(76.dp))
                 }
             }
         }

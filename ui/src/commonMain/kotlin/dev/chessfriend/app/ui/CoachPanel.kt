@@ -68,8 +68,15 @@ import dev.chessfriend.app.CoachEntry
 import dev.chessfriend.app.EntryKind
 
 @Composable
-fun CoachPanel(controller: AppController, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun CoachPanel(
+    controller: AppController,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** On phones, where the panel is a sheet: a handle on top that closes it on tap or a swipe down. */
+    onCollapse: (() -> Unit)? = null,
+) {
     Column(modifier) {
+        onCollapse?.let { Handle(Modifier.clickable(onClick = it).swipe(onDown = it)) }
         CoachHeader(controller, onOpenSettings)
         Spacer(Modifier.height(8.dp))
 
@@ -273,7 +280,7 @@ private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) = BoxWithConstr
 }
 
 @Composable
-private fun ClassChip(c: dev.chessfriend.analysis.MoveClass) {
+internal fun ClassChip(c: dev.chessfriend.analysis.MoveClass) {
     Text(
         c.label + (if (c.symbol.isNotEmpty()) " ${c.symbol}" else ""),
         Modifier.background(Palette.forClass(c).copy(alpha = 0.18f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -354,7 +361,7 @@ private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: B
 }
 
 @Composable
-private fun QuestionInput(onSend: (String) -> Unit) {
+internal fun QuestionInput(onSend: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     fun send() { if (text.isNotBlank()) { onSend(text); text = "" } }
     Row(verticalAlignment = Alignment.Bottom) {
