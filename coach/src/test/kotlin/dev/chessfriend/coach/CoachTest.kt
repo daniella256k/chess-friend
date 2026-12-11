@@ -197,4 +197,18 @@ class CoachTest {
         assertEquals("Nice move.", second[2].content)
         assertContains(second.last().content, "BRIEF 2")
     }
+
+    @Test
+    fun `forget drops only the tagged exchanges`() = runTest {
+        val session = CoachSession(EchoProvider(), prompts, CoachSettings(model = "m"))
+        session.reviewMove("B", "e4", "White", tag = 1).toList()
+        session.question("B", "Why?", "White").toList()
+        session.reviewBatch("B", "2. Nf3", "White", tag = 2).toList()
+        assertEquals(6, session.messages.size)
+
+        session.forget(setOf(2L))
+        assertEquals(4, session.messages.size)
+        assertContains(session.messages[0].content, "e4")
+        assertContains(session.messages[2].content, "Why?")
+    }
 }

@@ -87,6 +87,8 @@ data class CoachEntry(
     val status: String? = null,
     /** Where the time went: analysis, first token, first text, total. */
     val timing: String? = null,
+    /** For a move review: how many plies of the game it reaches. Taking any of them back removes it. */
+    val coversPlies: Int? = null,
 )
 
 /**
@@ -218,6 +220,7 @@ class AppController(
         game.undo()?.let { forget(it) }
         if (settings.play.vsEngine && game.sideToMove != settings.play.playerColor) game.undo()?.let { forget(it) }
         reviewedPlies = reviewedPlies.coerceAtMost(game.moves.size)
+        forgetReviewsBeyond(game.moves.size)
         refresh()
         maybeEngineMove()
     }
@@ -285,13 +288,13 @@ class AppController(
         if (moves.none { isStudentMove(it) }) return
         val upTo = game.moves.size
         val title = "Review of " + if (moves.size <= 4) movetext(moves) else "${moves.first().numberedSan} to ${moves.last().numberedSan}"
-        coachJob = launchCoach(EntryKind.MOVE_REVIEW, title, live = true, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { entryId ->
+        coachJob = launchCoach(EntryKind.MOVE_REVIEW, title, live = true, coversPlies = upTo, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { entryId ->
             update(entryId) { it.copy(status = "Analysing") }
             val insights = moves.map { insightFor(it) }
             val worst = insights.filter { isStudentMove(it.move) }.maxOfOrNull { it.classification }
             update(entryId) { it.copy(classification = worst.takeIf { analyzer.hasEngine }) }
             val brief = brief(insights.last().after, null, null, batch = insights, showCurrentLines = false)
-            brief to session.reviewBatch(brief, movetext(moves), playerColor.displayName)
+            brief to session.reviewBatch(brief, movetext(moves), playerColor.displayName, tag = entryId)
         }
     }
 
@@ -383,6 +386,14 @@ class AppController(
         moveClasses = moveClasses - record.ply
     }
 
+    /** Removes reviews of moves that were taken back, from the chat and from the coach's memory. */
+    private fun forgetReviewsBeyond(plies: Int) {
+        val gone = coachEntries.filter { (it.coversPlies ?: 0) > plies }.map { it.id }.toSet()
+        if (gone.isEmpty()) return
+        coachEntries.removeAll { it.id in gone }
+        session.forget(gone)
+    }
+
     private fun cancelGameJobs() {
         opponentJob?.cancel()
         engineThinking = false
@@ -440,7 +451,7 @@ class AppController(
 
     /** Reviews [record] together with the opponent's reply, which [awaitReply] supplies (it may still be on its way). */
     private fun startMoveReview(record: MoveRecord, onDone: () -> Unit, awaitReply: suspend () -> MoveRecord?): Job =
-        launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}", onDone = onDone) { entryId ->
+        launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}", coversPlies = record.ply + 1, onDone = onDone) { entryId ->
             if (settings.play.vsEngine && !game.status.isOver) update(entryId) { it.copy(status = "Waiting for Stockfish's reply") }
             val reply = awaitReply()
             update(entryId) {
@@ -453,7 +464,7 @@ class AppController(
             val replyInsight = reply?.let { insightFor(it) }
             update(entryId) { it.copy(classification = insight.classification.takeIf { analyzer.hasEngine }) }
             val brief = brief(replyInsight?.after ?: insight.after, insight, replyInsight)
-            brief to session.reviewMove(brief, record.numberedSan, record.color.displayName, reply?.numberedSan)
+            brief to session.reviewMove(brief, record.numberedSan, record.color.displayName, reply?.numberedSan, tag = entryId)
         }
 
     /**
@@ -466,6 +477,7 @@ class AppController(
         kind: EntryKind,
         title: String,
         live: Boolean = false,
+        coversPlies: Int? = null,
         onDone: () -> Unit = {},
         prepare: suspend (entryId: Long) -> Pair<String, kotlinx.coroutines.flow.Flow<LlmEvent>>,
     ): Job {
@@ -473,7 +485,7 @@ class AppController(
         autoReviewEntry?.let { interrupted += it }
         coachJob?.cancel()
         val id = ids.incrementAndGet()
-        coachEntries += CoachEntry(id, kind, title, streaming = true)
+        coachEntries += CoachEntry(id, kind, title, streaming = true, coversPlies = coversPlies)
         activeCoachEntry = id
         autoReviewEntry = if (live) id else null
         coachBusy = true

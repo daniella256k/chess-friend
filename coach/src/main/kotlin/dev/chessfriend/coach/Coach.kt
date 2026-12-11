@@ -51,22 +51,28 @@ class CoachSession(
     var prompts: CoachPrompts,
     var settings: CoachSettings,
 ) {
-    private val history = mutableListOf<ChatMessage>()
+    /** Each message with the tag of the turn that produced it, so [forget] can drop a turn. */
+    private val history = mutableListOf<Pair<Long?, ChatMessage>>()
 
-    val messages: List<ChatMessage> get() = history
+    val messages: List<ChatMessage> get() = history.map { it.second }
 
     fun clear() = history.clear()
 
+    /** Drops the exchanges sent with any of [tags], e.g. reviews of moves that were taken back. */
+    fun forget(tags: Set<Long>) {
+        history.removeAll { (tag, _) -> tag != null && tag in tags }
+    }
+
     /** Reviews the student's move, and the opponent's reply when [replySan] is given. */
-    fun reviewMove(brief: String, moveSan: String, player: String, replySan: String? = null): Flow<LlmEvent> {
+    fun reviewMove(brief: String, moveSan: String, player: String, replySan: String? = null, tag: Long? = null): Flow<LlmEvent> {
         val template = if (replySan != null) prompts.moveAndReplyReview else prompts.moveReview
         val vars = mapOf("brief" to brief, "move" to moveSan, "player" to player, "reply" to (replySan ?: ""))
-        return ask(PromptTemplate.render(template, vars))
+        return ask(PromptTemplate.render(template, vars), tag)
     }
 
     /** The live review: every move since the last review, given as movetext in [moves]. */
-    fun reviewBatch(brief: String, moves: String, player: String): Flow<LlmEvent> =
-        ask(PromptTemplate.render(prompts.batchReview, mapOf("brief" to brief, "moves" to moves, "player" to player)))
+    fun reviewBatch(brief: String, moves: String, player: String, tag: Long? = null): Flow<LlmEvent> =
+        ask(PromptTemplate.render(prompts.batchReview, mapOf("brief" to brief, "moves" to moves, "player" to player)), tag)
 
     fun reviewPosition(brief: String, player: String): Flow<LlmEvent> =
         ask(PromptTemplate.render(prompts.positionReview, mapOf("brief" to brief, "player" to player)))
@@ -76,7 +82,7 @@ class CoachSession(
 
     /** Builds the request that [ask] would send, for inspection ("show prompt" in the UI, tests). */
     fun requestFor(userMessage: String): ChatRequest {
-        val trimmed = history.takeLast(settings.historyMessages.coerceAtLeast(0))
+        val trimmed = messages.takeLast(settings.historyMessages.coerceAtLeast(0))
             // never start on an assistant message
             .dropWhile { it.role == Role.ASSISTANT }
         return ChatRequest(
@@ -91,15 +97,15 @@ class CoachSession(
      * finishes: a failed, stopped or interrupted reply leaves nothing behind
      * (an interrupted review's moves are covered by the next one instead).
      */
-    private fun ask(userMessage: String): Flow<LlmEvent> {
+    private fun ask(userMessage: String, tag: Long? = null): Flow<LlmEvent> {
         val request = requestFor(userMessage)
         val reply = StringBuilder()
         return provider.stream(request)
             .onEach { if (it is LlmEvent.Text) reply.append(it.delta) }
             .onCompletion { error ->
                 if (error == null) {
-                    history += ChatMessage.user(compactForHistory(userMessage))
-                    history += ChatMessage.assistant(reply.toString())
+                    history += tag to ChatMessage.user(compactForHistory(userMessage))
+                    history += tag to ChatMessage.assistant(reply.toString())
                 }
             }
     }
