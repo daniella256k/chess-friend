@@ -3,6 +3,7 @@ package dev.chessfriend.coach
 import dev.chessfriend.analysis.Analyzer
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.Game
+import dev.chessfriend.core.Openings
 import dev.chessfriend.llm.ChatRequest
 import dev.chessfriend.llm.LlmEvent
 import dev.chessfriend.llm.LlmProvider
@@ -94,6 +95,21 @@ class CoachTest {
         assertContains(brief, "## Student's latest move: 3. Bc4")
         assertContains(brief, "## Opponent's reply: 3... Bc5")
         assertTrue("## Move under review" !in brief)
+    }
+
+    @Test
+    fun `brief names the opening and where theory ended`() = runTest {
+        val game = Game()
+        listOf("e4", "e6", "d4", "d5", "a3", "a6").forEach { game.playSan(it) }
+        val current = Analyzer(null).position(game.position.fen)
+        fun build(plies: Int) = BriefBuilder().build(
+            BriefInput(Color.WHITE, game.moves, game.startFen, current, opening = Openings.classify(game.positions.take(plies + 1).map { it.fen }))
+        )
+        assertContains(build(4), "Opening: French Defense")
+        assertContains(build(4), "still in known opening theory")
+        assertContains(build(6), "left known opening theory after")
+        val none = BriefBuilder().build(BriefInput(Color.WHITE, game.moves, game.startFen, current))
+        assertTrue("Opening:" !in none)
     }
 
     @Test

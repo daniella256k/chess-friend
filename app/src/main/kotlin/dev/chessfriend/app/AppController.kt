@@ -23,6 +23,8 @@ import dev.chessfriend.core.Color
 import dev.chessfriend.core.Game
 import dev.chessfriend.core.GameStatus
 import dev.chessfriend.core.MoveRecord
+import dev.chessfriend.core.OpeningMatch
+import dev.chessfriend.core.Openings
 import dev.chessfriend.core.PieceType
 import dev.chessfriend.core.Square
 import dev.chessfriend.core.UciMove
@@ -56,6 +58,8 @@ data class BoardUi(
     val sideToMove: Color,
     val status: GameStatus,
     val lastMove: MoveRecord?,
+    /** The opening the game has reached, kept after it leaves book (see [OpeningMatch.pliesOutOfBook]). */
+    val opening: OpeningMatch?,
 )
 
 sealed interface EngineStatus {
@@ -151,6 +155,8 @@ class AppController(
         session = CoachSession(createProvider(settings), prompts.load(settings.coach.systemPrompt), coachSettings(settings))
         applyNonEngineSettings(settings)
         flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
+        // The opening list takes a moment to load; do it now, off the UI thread.
+        scope.launch(Dispatchers.IO) { Openings.preload() }
         startEngines()
     }
 
@@ -357,7 +363,10 @@ class AppController(
         if (currentInsight == null) refreshEval()
     }
 
-    private fun snapshot() = BoardUi(game.position.fen, game.moves.toList(), game.sideToMove, game.status, game.lastMove)
+    private fun snapshot() = BoardUi(
+        game.position.fen, game.moves.toList(), game.sideToMove, game.status, game.lastMove,
+        opening = if (game.moves.isEmpty()) null else Openings.classify(game),
+    )
 
     // coach
 
@@ -528,7 +537,9 @@ class AppController(
         val player = reviewed?.move?.color ?: playerColor
         val play = settings.play
         val opponent = if (play.vsEngine) "Stockfish limited to about ${play.engineElo} Elo" else null
-        return briefBuilder.build(BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines))
+        return briefBuilder.build(
+            BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = board.opening),
+        )
     }
 
     /** Why the coach can't be asked yet, in words for the user. */

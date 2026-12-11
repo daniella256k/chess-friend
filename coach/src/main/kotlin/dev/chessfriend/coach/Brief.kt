@@ -5,6 +5,7 @@ import dev.chessfriend.analysis.MoveInsight
 import dev.chessfriend.analysis.PositionInsight
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.MoveRecord
+import dev.chessfriend.core.OpeningMatch
 import dev.chessfriend.core.Position
 import dev.chessfriend.core.Threat
 import kotlin.math.roundToInt
@@ -43,6 +44,8 @@ data class BriefInput(
      * coach can't give away what the student should play next.
      */
     val showCurrentLines: Boolean = true,
+    /** The named opening the game has reached, from the opening list. */
+    val opening: OpeningMatch? = null,
 )
 
 /**
@@ -57,6 +60,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         appendLine("The student plays ${input.player.displayName}.")
         val movetext = movetext(input.moves, s.movetextPlies)
         appendLine(if (movetext.isBlank()) "No moves played yet." else "Moves: $movetext")
+        input.opening?.let { appendLine(opening(it, input.moves)) }
         appendLine()
 
         input.opponent?.let {
@@ -159,6 +163,17 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
                 }
             }
             appendLine()
+        }
+    }
+
+    /** The opening and how far the game follows known theory. */
+    private fun opening(match: OpeningMatch, moves: List<MoveRecord>): String {
+        val name = "Opening: ${match.opening.name} (ECO ${match.opening.eco})"
+        val lastBookMove = moves.getOrNull(match.ply - 1)
+        return when {
+            match.inBook -> "$name. The game is still in known opening theory."
+            lastBookMove != null -> "$name. The game left known opening theory after ${lastBookMove.numberedSan}."
+            else -> "$name."
         }
     }
 

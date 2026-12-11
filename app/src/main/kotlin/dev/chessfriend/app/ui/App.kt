@@ -103,7 +103,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
         if (compact) {
             // No room for the moves column: a one-line strip under the board instead.
             Spacer(Modifier.height(8.dp))
-            MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, engineShown, onToggleEngine)
+            MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, controller.board.opening, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(12.dp))
         GameControls(controller)
@@ -166,6 +166,7 @@ private fun GameControls(controller: AppController) {
 @Composable
 private fun SideColumn(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
     Column(modifier) {
+        OpeningLabel(controller.board.opening, Modifier.fillMaxWidth().padding(bottom = 8.dp))
         SectionTitle("Moves")
         MoveList(controller.board.moves, controller.moveClasses, Modifier.weight(1f).fillMaxWidth())
         Spacer(Modifier.height(12.dp))
