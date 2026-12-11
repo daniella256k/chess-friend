@@ -160,7 +160,7 @@ private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSetting
         TextButton(shape = ButtonShape, onClick = { openFolder(controller.promptsDir) }) { Text("Open prompts folder") }
     }
     Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
-    Toggle("Review my moves automatically", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
+    Toggle("Auto-review my moves", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
     Column {
         val d = c.reviewDelaySeconds
         Text("Wait before reviewing: ${if (d == 0.0) "none" else "%.1f s".format(java.util.Locale.ROOT, d)}", fontSize = 14.sp)

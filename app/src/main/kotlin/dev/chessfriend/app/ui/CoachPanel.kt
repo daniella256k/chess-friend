@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +35,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -156,10 +161,14 @@ private fun ChatList(entries: List<CoachEntry>) {
 @Composable
 private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
     // Settings never moves: everything else shares what's left and truncates.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Coach", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    // Two rows: the title over the auto-review checkbox, the persona over the model.
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Text("Coach", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            AutoReviewCheckbox(controller)
+        }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceAround) {
             PersonaPicker(controller)
             val model = controller.settings.activeProfile.model.ifBlank { "no model selected" }
             Text(
@@ -170,6 +179,22 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         OutlinedButton(shape = ButtonShape, onClick = onOpenSettings) { Text("Settings", maxLines = 1) }
+    }
+}
+
+/** Same setting as the switch in Settings, Coach tab. Off: only the buttons ask the coach. */
+@Composable
+private fun AutoReviewCheckbox(controller: AppController) {
+    val on = controller.settings.coach.autoReview
+    Row(
+        Modifier.clip(RoundedCornerShape(4.dp)).clickable { controller.setAutoReview(!on) }.padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+            Checkbox(on, onCheckedChange = controller::setAutoReview, Modifier.size(14.dp).scale(0.75f))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text("Auto-review", fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -591,6 +591,8 @@ class AppController(
         settings = store.save(new)
         personas = prompts.systemPrompts()
         applyNonEngineSettings(settings)
+        // Turning auto-review off drops a review still waiting out its delay; one already streaming finishes.
+        if (old.coach.autoReview && !settings.coach.autoReview) pendingReview?.cancel()
         if (old.engine.copy(depth = 0, movetimeMs = 0, multiPv = 0) != settings.engine.copy(depth = 0, movetimeMs = 0, multiPv = 0)) {
             startEngines()
         } else {
@@ -609,6 +611,8 @@ class AppController(
     }
 
     fun selectPersona(name: String) = saveSettings(settings.copy(coach = settings.coach.copy(systemPrompt = name)))
+
+    fun setAutoReview(on: Boolean) = saveSettings(settings.copy(coach = settings.coach.copy(autoReview = on)))
 
     fun reloadPrompts() {
         personas = prompts.systemPrompts()
