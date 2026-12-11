@@ -110,7 +110,9 @@ class AppController(
     private var game = Game()
     var board by mutableStateOf(snapshot())
         private set
-    var flipped by mutableStateOf(false)
+    /** The board always faces the player's colour, in free play too. */
+    val flipped: Boolean
+        get() = settings.play.playerColor == Color.BLACK
 
     var engineStatus by mutableStateOf<EngineStatus>(EngineStatus.Starting)
         private set
@@ -157,7 +159,6 @@ class AppController(
         }
         session = CoachSession(createProvider(settings), prompts.load(settings.coach.systemPrompt), coachSettings(settings))
         applyNonEngineSettings(settings)
-        flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
         // The opening list takes a moment to load; do it now, off the UI thread.
         scope.launch(Dispatchers.IO) { Openings.preload() }
         startEngines()
@@ -200,7 +201,6 @@ class AppController(
         reviewedPlies = 0
         session.clear()
         coachEntries.clear()
-        flipped = settings.play.vsEngine && settings.play.playerColor == Color.BLACK
         scope.launch {
             // Best effort: a missing or crashed engine is already reported through engineStatus.
             for (engine in listOfNotNull(analysisEngine, opponentEngine)) {
@@ -222,7 +222,15 @@ class AppController(
         maybeEngineMove()
     }
 
-    fun flip() { flipped = !flipped }
+    /**
+     * Swaps the player's colour and keeps the game going: the board turns to
+     * face the new colour, and Stockfish takes over the other side (moving at
+     * once if it's now its turn). New Game then starts with this colour.
+     */
+    fun swapSide() {
+        val play = settings.play
+        saveSettings(settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
+    }
 
     fun copyPgn() {
         val white = if (settings.play.vsEngine && settings.play.playerColor == Color.BLACK) "Stockfish" else "Player"
@@ -322,7 +330,8 @@ class AppController(
                 engineStatus = EngineStatus.Missing("Opponent engine failed: ${e.message}")
                 null
             } finally {
-                engineThinking = false
+                // A cancelled reply finishing late must not clear the flag for the one that replaced it.
+                if (opponentJob === coroutineContext[Job]) engineThinking = false
             }
         }.also { opponentJob = it }
     }
@@ -590,7 +599,13 @@ class AppController(
             if (analysisSettings(old) != analysisSettings(settings)) invalidateAnalysis()
             else if (old.engine != settings.engine) refreshEval()
         }
-        if (old.play != settings.play && !engineThinking) maybeEngineMove()
+        if (old.play.playerColor != settings.play.playerColor || old.play.vsEngine != settings.play.vsEngine) {
+            // A reply in progress was for the side Stockfish no longer plays: drop it and start over.
+            cancelGameJobs()
+            maybeEngineMove()
+        } else if (old.play != settings.play && !engineThinking) {
+            maybeEngineMove()
+        }
     }
 
     fun selectPersona(name: String) = saveSettings(settings.copy(coach = settings.coach.copy(systemPrompt = name)))

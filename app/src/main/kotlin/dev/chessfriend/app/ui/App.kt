@@ -136,7 +136,6 @@ private fun GameControls(controller: AppController) {
     ShrinkRow(Modifier.fillMaxWidth()) {
         RowButton("New Game", controller::newGame)
         RowButton("Undo", controller::undo, enabled = hasMoves)
-        RowButton("Flip", controller::flip)
         RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
         // Play-mode toggles: filled when on, outlined when off.
         RowButton(
@@ -144,16 +143,12 @@ private fun GameControls(controller: AppController) {
             { controller.saveSettings(controller.settings.copy(play = play.copy(vsEngine = !play.vsEngine))) },
             style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
         )
-        if (play.vsEngine) {
-            RowButton(
-                "I Play ${if (play.playerColor == Color.WHITE) "White" else "Black"}",
-                {
-                    controller.saveSettings(controller.settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
-                    controller.newGame()
-                },
-                style = RowButtonStyle.Tonal,
-            )
-        }
+        // Swaps sides mid-game and turns the board; New Game keeps the chosen colour.
+        RowButton(
+            "Playing ${if (play.playerColor == Color.WHITE) "White" else "Black"} ⇄",
+            controller::swapSide,
+            style = RowButtonStyle.Tonal,
+        )
     }
 }
 
