@@ -2,8 +2,6 @@ package dev.chessfriend.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.VerticalScrollbar
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
@@ -20,6 +18,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +64,6 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.CoachEntry
 import dev.chessfriend.app.EntryKind
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CoachPanel(controller: AppController, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -77,15 +75,11 @@ fun CoachPanel(controller: AppController, onOpenSettings: () -> Unit, modifier: 
             if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries)
         }
         Spacer(Modifier.height(8.dp))
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            OutlinedButton(onClick = controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy) { Text("Review last move", maxLines = 1) }
-            OutlinedButton(onClick = controller::reviewPosition, enabled = !controller.coachBusy) { Text("Assess position", maxLines = 1) }
-            if (controller.coachBusy) TextButton(onClick = controller::stopCoach) { Text("Stop", maxLines = 1) }
-            else TextButton(onClick = controller::clearChat, enabled = entries.isNotEmpty()) { Text("Clear chat", maxLines = 1) }
+        ShrinkRow(Modifier.fillMaxWidth()) {
+            RowButton("Review last move", controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy)
+            RowButton("Assess position", controller::reviewPosition, enabled = !controller.coachBusy)
+            if (controller.coachBusy) RowButton("Stop", controller::stopCoach, style = RowButtonStyle.Text)
+            else RowButton("Clear chat", controller::clearChat, enabled = entries.isNotEmpty(), style = RowButtonStyle.Text)
         }
         Spacer(Modifier.height(6.dp))
         QuestionInput(onSend = controller::ask)
@@ -164,13 +158,12 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
     // Settings never moves: everything else shares what's left and truncates.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("Coach", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             PersonaPicker(controller)
             val model = controller.settings.activeProfile.model.ifBlank { "no model selected" }
             Text(
                 "${controller.settings.provider.active.displayName}: $model",
-                Modifier.padding(start = 12.dp),
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -184,9 +177,13 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
 private fun PersonaPicker(controller: AppController) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { controller.reloadPrompts(); open = true }) {
-            Text("Persona: ${controller.settings.coach.systemPrompt}")
-        }
+        // A plain label, not a TextButton: no extra padding, so it lines up with the model line below.
+        Text(
+            "Persona: ${controller.settings.coach.systemPrompt} \u25BE",
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable { controller.reloadPrompts(); open = true }.padding(vertical = 2.dp),
+            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             controller.personas.forEach { name ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { open = false; controller.selectPersona(name) })
@@ -223,7 +220,9 @@ private fun cardColor(entry: CoachEntry) =
 
 /** A one-line stand-in for an older message: title, verdict and the start of the text. */
 @Composable
-private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) {
+private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // A long title may take at most 60% of the line, so the preview and "Show" always keep room.
+    val titleMax = maxWidth * 0.6f
     Row(
         Modifier.fillMaxWidth()
             .clip(cardShape)
@@ -233,7 +232,11 @@ private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(entry.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        Text(
+            entry.title, Modifier.widthIn(max = titleMax),
+            fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         entry.classification?.let { Spacer(Modifier.width(6.dp)); ClassChip(it) }
         Spacer(Modifier.width(8.dp))
         val preview = entry.error ?: entry.text.lineSequence().map { it.trim().trim('*', '#', '-', ' ') }.firstOrNull { it.isNotEmpty() }.orEmpty()
@@ -243,7 +246,7 @@ private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) {
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(8.dp))
-        Text("Show", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Show", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
     }
 }
 

@@ -2,8 +2,6 @@ package dev.chessfriend.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,12 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
@@ -68,25 +64,32 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
     val board = controller.board
     val settings = controller.settings
     Column(modifier) {
-        StatusLine(controller)
-        Spacer(Modifier.height(8.dp))
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        // Sized to its content (fill = false) so the controls sit right under the board
+        // and any spare height collects at the bottom, not between board and buttons.
+        BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
             val barSpace = if (settings.board.showEvalBar) 30.dp else 0.dp
-            val side = minOf(maxWidth - barSpace, maxHeight)
-            Row(Modifier.height(side)) {
-                if (settings.board.showEvalBar) {
-                    EvalBar(controller.currentInsight, controller.flipped, Modifier.padding(end = 8.dp))
+            val statusHeight = 28.dp
+            val statusGap = 8.dp
+            val side = minOf(maxWidth - barSpace, maxHeight - statusHeight - statusGap).coerceAtLeast(0.dp)
+            Column(Modifier.width(side + barSpace)) {
+                // As wide as the board, so the engine name lines up with the board's right edge.
+                StatusLine(controller, Modifier.fillMaxWidth().height(statusHeight))
+                Spacer(Modifier.height(statusGap))
+                Row(Modifier.height(side)) {
+                    if (settings.board.showEvalBar) {
+                        EvalBar(controller.currentInsight, controller.flipped, Modifier.padding(end = 8.dp))
+                    }
+                    ChessBoard(
+                        fen = board.fen,
+                        flipped = controller.flipped,
+                        lastMove = board.lastMove?.let { it.move.from to it.move.to },
+                        interactive = controller.humanToMove,
+                        showCoordinates = settings.board.showCoordinates,
+                        showLegalMoves = settings.board.showLegalMoves,
+                        onMove = controller::onUserMove,
+                        modifier = Modifier.size(side),
+                    )
                 }
-                ChessBoard(
-                    fen = board.fen,
-                    flipped = controller.flipped,
-                    lastMove = board.lastMove?.let { it.move.from to it.move.to },
-                    interactive = controller.humanToMove,
-                    showCoordinates = settings.board.showCoordinates,
-                    showLegalMoves = settings.board.showLegalMoves,
-                    onMove = controller::onUserMove,
-                    modifier = Modifier.size(side),
-                )
             }
         }
         if (compact) {
@@ -94,13 +97,13 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
             Spacer(Modifier.height(8.dp))
             MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, engineShown, onToggleEngine)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         GameControls(controller)
     }
 }
 
 @Composable
-private fun StatusLine(controller: AppController) {
+private fun StatusLine(controller: AppController, modifier: Modifier) {
     val board = controller.board
     val text = when (val s = board.status) {
         GameStatus.Ongoing -> when {
@@ -109,44 +112,44 @@ private fun StatusLine(controller: AppController) {
         }
         else -> s.describe().replaceFirstChar { it.uppercase() }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Spacer(Modifier.weight(1f))
         val (engineText, isError) = when (val e = controller.engineStatus) {
             EngineStatus.Starting -> "Starting engine" to false
             is EngineStatus.Ready -> e.name to false
             is EngineStatus.Missing -> e.message to true
         }
         Text(
-            engineText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            engineText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 12.dp).weight(1f, fill = false),
+            modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameControls(controller: AppController) {
     val play = controller.settings.play
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = controller::newGame) { Text("New game", maxLines = 1) }
-        OutlinedButton(onClick = controller::undo, enabled = controller.board.moves.isNotEmpty()) { Text("Undo", maxLines = 1) }
-        OutlinedButton(onClick = controller::flip) { Text("Flip", maxLines = 1) }
-        TextButton(onClick = controller::copyPgn, enabled = controller.board.moves.isNotEmpty()) { Text("Copy PGN", maxLines = 1) }
-        FilterChip(
-            selected = play.vsEngine,
-            onClick = { controller.saveSettings(controller.settings.copy(play = play.copy(vsEngine = !play.vsEngine))) },
-            label = { Text(if (play.vsEngine) "vs Stockfish ${play.engineElo}" else "Free play") },
+    val hasMoves = controller.board.moves.isNotEmpty()
+    ShrinkRow(Modifier.fillMaxWidth()) {
+        RowButton("New game", controller::newGame)
+        RowButton("Undo", controller::undo, enabled = hasMoves)
+        RowButton("Flip", controller::flip)
+        RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
+        // Play-mode toggles: filled when on, outlined when off.
+        RowButton(
+            if (play.vsEngine) "vs Stockfish ${play.engineElo}" else "Free play",
+            { controller.saveSettings(controller.settings.copy(play = play.copy(vsEngine = !play.vsEngine))) },
+            style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
         )
         if (play.vsEngine) {
-            FilterChip(
-                selected = true,
-                onClick = {
+            RowButton(
+                "I play ${if (play.playerColor == Color.WHITE) "White" else "Black"}",
+                {
                     controller.saveSettings(controller.settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
                     controller.newGame()
                 },
-                label = { Text("I play ${if (play.playerColor == Color.WHITE) "White" else "Black"}") },
+                style = RowButtonStyle.Tonal,
             )
         }
     }
