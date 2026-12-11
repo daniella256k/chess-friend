@@ -17,15 +17,14 @@ class ChessFriendApp : Application() {
         AppController(
             homeDir = home,
             store = store,
-            // Stockfish isn't bundled yet: free play and the coach work without it.
-            findEngine = { null },
-            engineMissingMessage = "No Stockfish in this build yet: free play only.",
+            // Stockfish is bundled as a native library (see androidApp/build.gradle.kts); the path setting doesn't apply.
+            findEngine = { File(applicationInfo.nativeLibraryDir, "libstockfish.so").takeIf { it.isFile } },
+            engineMissingMessage = "Stockfish is missing from this install. Reinstall the app.",
         )
     }
 
-    /** First-run settings for a phone: free play until Stockfish ships, and a lighter engine budget for later. */
+    /** First-run settings for a phone: a lighter engine budget, to spare the battery. */
     private fun phoneDefaults(s: dev.chessfriend.config.AppSettings) = s.copy(
-        play = s.play.copy(vsEngine = false),
         engine = s.engine.copy(threads = 1, hashMb = 64, depth = 14),
     )
 }
