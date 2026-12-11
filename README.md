@@ -1,75 +1,143 @@
+<div align="center">
+
+<img src="app/src/main/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wK.svg" width="40" alt="">
+
 # chess-friend
 
-Friend for Chess <3
+**A friend for chess <3**
 
-A desktop chess tutor. You play (against Stockfish or both sides yourself), Stockfish analyses every position, and an LLM explains what happened: your last move, the current position, and the plan. Ask follow-up questions in the coach panel.
+*A desktop chess tutor that plays with you, watches every move, and explains what happened in plain words.*
 
-The LLM never has to read the board on its own. Each request carries a **brief** computed from the engine and the rules library: evals, win chances, move classification (best, inaccuracy, mistake, blunder), the engine's lines in SAN, material, attacked and undefended pieces, and ASCII boards of the last few positions. The model explains those facts instead of inventing its own. Every coach message has a "Show coach view" toggle with the exact brief.
+</div>
 
-## Run
+---
 
-Requires JDK 21 (Gradle picks it up through the toolchain).
+## ♟ What it does
+
+You play a game, against Stockfish or both sides yourself. After each move:
+
+- **Stockfish** analyses the position.
+- **Your coach** (an LLM) explains your last move, the current position, and the plan.
+- **You** can ask follow-up questions in the coach panel.
+
+### 🔍 No guessing at the board
+
+The LLM never has to read the board on its own. Each request carries a **brief** worked out by the engine and the rules library:
+
+| | |
+| --- | --- |
+| 📈 | Evaluations and win chances |
+| 🏷️ | Move class: best, inaccuracy, mistake, blunder |
+| 🧭 | The engine's best lines, in SAN |
+| ⚖️ | Material, plus attacked and undefended pieces |
+| 🗺️ | ASCII boards of the last few positions |
+
+The coach explains those facts instead of inventing its own. Curious what it was told? Every coach message has a **Show coach view** toggle with the exact brief.
+
+---
+
+## 🚀 Getting started
+
+**You'll need:** JDK 21 (Gradle finds it through the toolchain).
 
 ```powershell
 .\gradlew.bat :app:run
 ```
 
-Then:
+Then set up two things:
 
-1. **Stockfish.** Download it from https://stockfishchess.org/download/ and put `stockfish*.exe` in `%USERPROFILE%\.chess-friend\engines\`, or set its path in Settings, Engine tab. The app also finds `stockfish.exe` on PATH.
-2. **LLM.** In Settings, Provider tab: choose OpenRouter, OpenAI or Custom (any OpenAI-compatible server), enter the API key, and pick a model (Browse models lists what the provider offers).
+1. **🐟 Stockfish.** [Download it](https://stockfishchess.org/download/) and put `stockfish*.exe` in `%USERPROFILE%\.chess-friend\engines\`. You can also set its path in **Settings → Engine**, or just have `stockfish.exe` on your PATH.
+2. **💬 An LLM.** In **Settings → Provider**, choose OpenRouter, OpenAI, or Custom (any OpenAI-compatible server). Enter your API key and pick a model; **Browse models** lists what the provider offers.
 
-## Configuration
+That's it. Make a move and say hi to your coach.
 
-Everything lives in `~/.chess-friend/` (`C:\Users\<you>\.chess-friend\` on Windows; override with `CHESS_FRIEND_HOME` or `-Dchessfriend.home=...`).
+---
 
-Why not `%APPDATA%`: Windows gives packaged apps, and anything they launch (such as a terminal inside them), a private redirected copy of AppData. Runs started from different places would then see different files. A config left in `%APPDATA%\chess-friend` by an earlier version is copied over on first start.
+## 🛠️ Configuration
 
-| File | What |
+Everything lives in **`~/.chess-friend/`** (on Windows, `C:\Users\<you>\.chess-friend\`).
+Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.home=...`.
+
+| File | What it's for |
 | --- | --- |
-| `settings.json` | All tunables, with defaults for everything. Hand-editable; unknown fields are ignored, missing ones take defaults, out-of-range numbers are clamped. A corrupt file is copied aside, not lost. |
-| `api-keys.json` | API keys, encrypted with Windows DPAPI. `settings.json` holds them blank. Enter a key as `${env:OPENROUTER_API_KEY}` to read it from the environment instead. |
-| `prompts/system/*.md` | Coach personas (system prompts). Pick one in the coach header. Add a file to add a persona. Ships with `coach`, `terse-gm` and `socratic`. |
-| `prompts/move-review.md`, `position-review.md`, `question.md` | The user-message templates. Placeholders: `{{brief}}`, `{{move}}`, `{{question}}`, `{{player}}`. Text inside `<brief>...</brief>` is dropped from the chat history on later turns, so old positions don't pile up. |
+| `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
+| `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
+| `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach`, `terse-gm` and `socratic`. |
+| `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |
 
-Prompt files are copied out on first run and never overwritten after that. Delete one to get the default back.
+### ✏️ Prompt templates
 
-Request options (temperature, max tokens, reasoning effort) are only sent when switched on, so each model's defaults apply otherwise. If a server rejects one of them with a 400, the request is retried without it and the app remembers that for the session (the same approach as red-ledger).
+- **Placeholders:** `{{brief}}`, `{{player}}`, `{{move}}`, `{{reply}}`, `{{moves}}`, `{{question}}`.
+- Text inside `<brief>...</brief>` is dropped from the chat history on later turns, so old positions don't pile up.
+- Prompt files are copied out on first run and never overwritten. **Delete one to get the default back.**
 
-## Layout
+### 🎛️ Request options
 
-Gradle multi-module, Kotlin/JVM. Dependencies only point downward:
+Temperature, max tokens and reasoning effort are only sent when you switch them on, so each model keeps its own defaults otherwise. If a server rejects one of them with a 400, the request is retried without it, and the app remembers that for the rest of the session.
+
+<details>
+<summary><b>Why not <code>%APPDATA%</code>?</b></summary>
+
+<br>
+
+Windows gives packaged apps, and anything they launch (like a terminal inside them), a private, redirected copy of AppData. Runs started from different places would then see different files. A config left in `%APPDATA%\chess-friend` by an earlier version is copied over on first start.
+
+</details>
+
+---
+
+## 🧩 Under the hood
+
+A Gradle multi-module Kotlin/JVM project. Dependencies only point downward:
 
 ```
-app      Compose Desktop UI, AppController (state holder)
-config   settings.json, encrypted keys, prompt files      -> coach
-coach    brief builder, prompt templates, chat session    -> analysis, llm
-analysis evals, win%, move classes, threats, SAN lines    -> engine
-engine   UCI engine process (Stockfish), parser           -> core
-llm      OpenAI-compatible streaming client (OpenRouter, OpenAI, custom)
-core     game, positions, moves (wraps chesslib)
+module     what's inside                                    depends on
+────────── ──────────────────────────────────────────────── ───────────────
+app        Compose Desktop UI, AppController (state holder)
+config     settings.json, encrypted keys, prompt files      coach
+coach      brief builder, prompt templates, chat session    analysis, llm
+analysis   evals, win %, move classes, threats, SAN lines   engine
+engine     UCI engine process (Stockfish), parser           core
+llm        OpenAI-compatible streaming client
+core       game, positions, moves (wraps chesslib)
 ```
+
+**House rules**
 
 - `core` is the only module that touches chesslib.
-- `engine.ChessEngine` and `llm.LlmProvider` are interfaces; tests use fakes.
+- `engine.ChessEngine` and `llm.LlmProvider` are interfaces, so tests use fakes.
 - Adding a provider means one entry in `llm.ProviderKind`.
 - New teaching facts belong in `analysis` (deterministic), then get a line in `coach.BriefBuilder`.
+
+**Run the tests**
 
 ```powershell
 .\gradlew.bat test
 ```
 
+**Render the main screen to a PNG** (headless)
+
 ```powershell
 .\gradlew.bat :app:snapshot "-Pout=snapshot.png"
 ```
 
-The second command renders the main screen headlessly to a PNG.
+---
 
-## License
+## 📜 License
 
-Copyright (C) 2026 daniella256k
+Copyright © 2026 daniella256k
 
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See `LICENSE`.
+chess-friend is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [`LICENSE`](LICENSE).
 
-The mpchess piece set in `app/src/main/resources/pieces/mpchess` is by Maxime Chupin, also GPL-3.0-or-later, taken from Lichess. Stockfish, which the app runs as a separate program, is GPL-3.0 as well.
+**Credits**
+
+- The **mpchess** piece set (`app/src/main/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
+- **Stockfish**, which the app runs as a separate program, is GPL-3.0.
+
+<div align="center">
+<br>
+<img src="app/src/main/resources/pieces/mpchess/bK.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bQ.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bR.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bB.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bN.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bP.svg" width="28" alt="">
+<br>
+<sub>good luck, have fun~</sub>
+</div>
