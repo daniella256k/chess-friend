@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +56,7 @@ sealed interface TurnState {
 private val Gold = UiColor(0xFFE0B97A)
 private val CheckRed = UiColor(0xFFE0402F)
 
-/** A pill above the board saying whose turn it is. */
+/** A rounded badge above the board saying whose turn it is. */
 @Composable
 fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
@@ -67,7 +66,7 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
         is TurnState.Checkmate -> Gold
         is TurnState.Drawn -> scheme.secondary
     }
-    val shape = RoundedCornerShape(50)
+    val shape = TurnBadgeShape
     Box(
         modifier
             .fillMaxHeight()

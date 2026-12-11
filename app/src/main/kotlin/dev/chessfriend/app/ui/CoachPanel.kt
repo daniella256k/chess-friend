@@ -169,7 +169,7 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.width(8.dp))
-        OutlinedButton(onClick = onOpenSettings) { Text("Settings", maxLines = 1) }
+        OutlinedButton(shape = ButtonShape, onClick = onOpenSettings) { Text("Settings", maxLines = 1) }
     }
 }
 
@@ -345,7 +345,7 @@ private fun QuestionInput(onSend: (String) -> Unit) {
             placeholder = { Text("Ask the coach anything", maxLines = 1) },
         )
         Spacer(Modifier.width(8.dp))
-        Button(onClick = ::send, enabled = text.isNotBlank(), modifier = Modifier.height(56.dp)) { Text("Ask") }
+        Button(shape = ButtonShape, onClick = ::send, enabled = text.isNotBlank(), modifier = Modifier.height(56.dp)) { Text("Ask") }
     }
 }
 

@@ -195,7 +195,7 @@ private fun OutOfBookTag() {
     Text(
         "out of book",
         Modifier
-            .border(1.dp, colors.outlineVariant, RoundedCornerShape(50))
+            .border(1.dp, colors.outlineVariant, BadgeShape)
             .padding(horizontal = 6.dp),
         fontSize = 10.sp, lineHeight = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false,
     )

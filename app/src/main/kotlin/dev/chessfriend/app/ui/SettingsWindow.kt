@@ -80,11 +80,11 @@ fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: 
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { openFolder(controller.homeDir) }) { Text("Open config folder") }
+                    TextButton(shape = ButtonShape, onClick = { openFolder(controller.homeDir) }) { Text("Open config folder") }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onClose) { Text("Cancel") }
+                    TextButton(shape = ButtonShape, onClick = onClose) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { controller.saveSettings(draft); onClose() }) { Text("Save") }
+                    Button(shape = ButtonShape, onClick = { controller.saveSettings(draft); onClose() }) { Text("Save") }
                 }
             }
         }
@@ -127,7 +127,7 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
             }
         }
         Spacer(Modifier.width(8.dp))
-        OutlinedButton(enabled = !loading, onClick = {
+        OutlinedButton(shape = ButtonShape, enabled = !loading, onClick = {
             loading = true
             modelError = null
             controller.listModels({ result ->
@@ -157,7 +157,7 @@ private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSetting
     val c = s.coach
     Choice("Persona (system prompt)", c.systemPrompt, controller.personas.ifEmpty { listOf(c.systemPrompt) }, { it }) { set(s.copy(coach = c.copy(systemPrompt = it))) }
     Row {
-        TextButton(onClick = { openFolder(controller.promptsDir) }) { Text("Open prompts folder") }
+        TextButton(shape = ButtonShape, onClick = { openFolder(controller.promptsDir) }) { Text("Open prompts folder") }
     }
     Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
     Toggle("Review my moves automatically", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
@@ -184,7 +184,7 @@ private fun EngineTab(controller: AppController, s: AppSettings, set: (AppSettin
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Field("Stockfish path", e.path) { set(s.copy(engine = e.copy(path = it))) } }
         Spacer(Modifier.width(8.dp))
-        OutlinedButton(onClick = {
+        OutlinedButton(shape = ButtonShape, onClick = {
             val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose Stockfish", java.awt.FileDialog.LOAD)
             dialog.isVisible = true
             if (dialog.file != null) set(s.copy(engine = e.copy(path = java.io.File(dialog.directory, dialog.file).absolutePath)))
@@ -270,7 +270,7 @@ private fun <T> Choice(label: String, value: T, options: List<T>, name: (T) -> S
     Column {
         Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
-            OutlinedButton(onClick = { open = true }) { Text(name(value)) }
+            OutlinedButton(shape = ButtonShape, onClick = { open = true }) { Text(name(value)) }
             DropdownMenu(open, { open = false }) {
                 options.forEach { o -> DropdownMenuItem(text = { Text(name(o)) }, onClick = { open = false; onChange(o) }) }
             }

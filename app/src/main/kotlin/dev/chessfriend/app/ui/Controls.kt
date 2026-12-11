@@ -97,11 +97,11 @@ fun RowButton(
     val label: @Composable () -> Unit = { Text(text, fontSize = step.font, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) }
     when (style) {
         RowButtonStyle.Outlined -> OutlinedButton(
-            onClick, mod, enabled, contentPadding = padding,
+            onClick, mod, enabled, shape = ButtonShape, contentPadding = padding,
             // Material's disabled outline is nearly invisible on this dark theme; keep the shape readable.
             border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
         ) { label() }
-        RowButtonStyle.Tonal -> FilledTonalButton(onClick, mod, enabled, contentPadding = padding) { label() }
-        RowButtonStyle.Text -> TextButton(onClick, mod, enabled, contentPadding = padding) { label() }
+        RowButtonStyle.Tonal -> FilledTonalButton(onClick, mod, enabled, shape = ButtonShape, contentPadding = padding) { label() }
+        RowButtonStyle.Text -> TextButton(onClick, mod, enabled, shape = ButtonShape, contentPadding = padding) { label() }
     }
 }

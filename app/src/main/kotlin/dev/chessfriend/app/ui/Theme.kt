@@ -1,9 +1,12 @@
 package dev.chessfriend.app.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import dev.chessfriend.analysis.MoveClass
 
 object Palette {
@@ -64,5 +67,20 @@ private val scheme = darkColorScheme(
     onErrorContainer = Color(0xFFFFDAD4),
 )
 
+// Squircle-ish rather than pill: Material buttons are fully round by default and ignore the theme's
+// shape scale, so every button passes ButtonShape explicitly.
+val ButtonShape = RoundedCornerShape(10.dp)
+val TurnBadgeShape = RoundedCornerShape(10.dp)
+/** For small inline tags (a line of text tall). */
+val BadgeShape = RoundedCornerShape(5.dp)
+
+private val shapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(18.dp),
+)
+
 @Composable
-fun ChessFriendTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = scheme, content = content)
+fun ChessFriendTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
