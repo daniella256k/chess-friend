@@ -18,6 +18,7 @@ data class AppSettings(
     val coach: CoachPrefs = CoachPrefs(),
     val play: PlaySettings = PlaySettings(),
     val board: BoardSettings = BoardSettings(),
+    val window: WindowSettings = WindowSettings(),
 ) {
     val activeProfile: ProviderProfile get() = provider.profile(provider.active)
 }
@@ -127,6 +128,22 @@ data class BoardSettings(
     val showEvalBar: Boolean = true,
 )
 
+/**
+ * The main window's size at launch, in dp (pixels at 100% display scaling),
+ * frame and title bar included. Shrunk to fit a smaller screen.
+ */
+@Serializable
+data class WindowSettings(
+    val startWidth: Int = 1440,
+    val startHeight: Int = 810,
+) {
+    companion object {
+        /** The window's minimum size; a start size below it is raised to it. */
+        const val MIN_WIDTH = 900
+        const val MIN_HEIGHT = 600
+    }
+}
+
 /** Clamps numbers into sane ranges, so a hand-edited file can't break the app. */
 fun AppSettings.sanitized(): AppSettings = copy(
     generation = generation.copy(
@@ -148,6 +165,10 @@ fun AppSettings.sanitized(): AppSettings = copy(
     play = play.copy(
         engineElo = play.engineElo.coerceIn(100, 3500),
         engineMovetimeMs = play.engineMovetimeMs.coerceIn(50, 60_000),
+    ),
+    window = window.copy(
+        startWidth = window.startWidth.coerceIn(WindowSettings.MIN_WIDTH, 10_000),
+        startHeight = window.startHeight.coerceIn(WindowSettings.MIN_HEIGHT, 10_000),
     ),
     provider = provider.copy(
         profiles = ProviderKind.entries.associateWith { kind ->

@@ -7,16 +7,18 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.chessfriend.app.ui.App
+import dev.chessfriend.config.WindowSettings
 
 fun main() {
     val controller = AppController()
     Runtime.getRuntime().addShutdownHook(Thread { runCatching { controller.shutdown() } })
     application {
-        // Fit the screen we open on: 1440x900 is the ideal, never more than ~92% of the usable area.
+        // Open at the size in settings.json ("window"), never more than ~92% of the usable screen area.
+        val start = controller.settings.window
         val usable = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         val state = rememberWindowState(
-            width = minOf(1440, (usable.width * 0.92).toInt()).dp,
-            height = minOf(900, (usable.height * 0.92).toInt()).dp,
+            width = minOf(start.startWidth, (usable.width * 0.92).toInt()).dp,
+            height = minOf(start.startHeight, (usable.height * 0.92).toInt()).dp,
             position = WindowPosition.Aligned(androidx.compose.ui.Alignment.Center),
         )
         Window(
@@ -27,7 +29,7 @@ fun main() {
             title = "Chess Friend",
             state = state,
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 600) }
+            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(WindowSettings.MIN_WIDTH, WindowSettings.MIN_HEIGHT) }
             App(controller)
         }
     }
