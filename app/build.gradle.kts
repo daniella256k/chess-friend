@@ -23,6 +23,17 @@ compose.desktop {
             packageName = "Chess Friend"
             packageVersion = providers.gradleProperty("chessfriend.version").get()
             licenseFile.set(rootProject.file("LICENSE"))
+            // From :app:suggestRuntimeModules, plus jdk.crypto.ec for HTTPS to LLM providers on Java 21.
+            modules("java.instrument", "java.management", "jdk.unsupported", "jdk.crypto.ec", "java.naming")
+            windows {
+                iconFile.set(project.file("icon.ico"))
+                menu = true
+                shortcut = true
+                perUserInstall = true
+                dirChooser = true
+                // Never change: it is how Windows knows a newer MSI upgrades the installed one.
+                upgradeUuid = "6f1d4b8e-2c3a-4e7f-9b1d-5a8c0e2f7d34"
+            }
         }
     }
 }

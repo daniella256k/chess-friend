@@ -130,6 +130,12 @@ core       game, positions, moves (wraps chesslib)
 Stockfish isn't bundled in the Android app yet: free play and the coach work without it.
 After changing the logo, regenerate the launcher icon with `.\gradlew.bat :app:androidIcons`.
 
+**Build the Windows installer** (an MSI in `app/build/compose/binaries/main/msi/`, with its own Java runtime)
+
+```powershell
+.\gradlew.bat :app:packageMsi
+```
+
 **Render the main screen to a PNG** (headless)
 
 ```powershell
