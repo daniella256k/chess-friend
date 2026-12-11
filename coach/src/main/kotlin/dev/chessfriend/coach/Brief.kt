@@ -99,7 +99,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         appendLine("Phase: ${cur.phase.name.lowercase()}")
         appendLine("Material: White ${cur.material.white}, Black ${cur.material.black} (${balance(cur.material.balance)})")
         cur.eval?.let { appendLine("Eval: ${it.display()} (${it.verdict()}), depth ${cur.depth}") }
-        if (cur.threatsToMover.isNotEmpty()) appendLine("${cur.sideToMove.displayName}'s attacked pieces: ${threats(cur.threatsToMover)}")
+        if (cur.threatsToMover.isNotEmpty()) appendLine("${cur.sideToMove.displayName}'s attacked pieces $STATIC_CHECK: ${threats(cur.threatsToMover)}")
         if (s.includeEngineLines && cur.lines.isNotEmpty() && !input.showCurrentLines) {
             appendLine("Engine lines for this position are withheld on purpose: the student should find their own move.")
         } else if (s.includeEngineLines && cur.lines.isNotEmpty()) {
@@ -224,9 +224,9 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
             }
         }
         val hanging = mi.after.threatsToOpponent.filter { it.isHanging }
-        if (hanging.isNotEmpty()) appendLine("- After this move, ${mi.move.color.displayName} has pieces en prise: ${threats(hanging)}")
+        if (hanging.isNotEmpty()) appendLine("- After this move, ${mi.move.color.displayName} has pieces en prise $STATIC_CHECK: ${threats(hanging)}")
         val newThreats = mi.after.threatsToMover.filter { it.isHanging }
-        if (newThreats.isNotEmpty()) appendLine("- After this move, ${mi.move.color.opposite.displayName}'s pieces under attack and loose: ${threats(newThreats)}")
+        if (newThreats.isNotEmpty()) appendLine("- After this move, ${mi.move.color.opposite.displayName}'s pieces under attack and loose $STATIC_CHECK: ${threats(newThreats)}")
     }
 
     /** A PV with move numbers, e.g. `14. Nxe5 dxe5 15. Qh5` or `14... Kxf7 15. Ng5+`. */
@@ -250,6 +250,8 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         const val MAX_BATCH_LIST = 16
         /** Student mistakes given full detail in one batch (the worst first). */
         const val MAX_BATCH_DETAIL = 3
+        /** Tags every line built from Threat data: a heuristic, not engine-verified. */
+        const val STATIC_CHECK = "(quick static check, can miss pins)"
     }
 
     private fun valueName(v: Int) = when (v) { 1 -> "pawn"; 3 -> "minor piece"; 5 -> "rook"; 9 -> "queen"; else -> "king" }

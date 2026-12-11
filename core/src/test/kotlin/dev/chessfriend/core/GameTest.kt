@@ -62,6 +62,16 @@ class GameTest {
     }
 
     @Test
+    fun `a pinned attacker does not count when its side is to move`() {
+        // White knight on e3 attacks the black rook on d5 but is pinned to its king by the rook on e8
+        val whiteToMove = Position("4r2k/8/8/3r4/8/4N3/8/4K3 w - - 0 1")
+        assertTrue(whiteToMove.threatsAgainst(Color.BLACK).isEmpty())
+        // With Black to move the check stays static, so the pinned knight still counts
+        val blackToMove = Position("4r2k/8/8/3r4/8/4N3/8/4K3 b - - 0 1")
+        assertEquals(listOf(Square.parse("d5")), blackToMove.threatsAgainst(Color.BLACK).map { it.square })
+    }
+
+    @Test
     fun `ascii board has white at the bottom`() {
         val lines = Position().ascii().lines()
         assertEquals("8 | r n b q k b n r", lines.first())

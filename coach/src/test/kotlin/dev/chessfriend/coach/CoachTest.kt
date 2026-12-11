@@ -113,7 +113,20 @@ class CoachTest {
     }
 
     @Test
-    fun `current engine lines can be withheld`() = runTest {
+    fun `threat lines are marked as a static check`() = runTest {
+        val game = Game()
+        listOf("d2d4", "e7e5", "c1g5").forEach { game.play(it) } // 2. Bg5?? hangs the bishop to Qxg5
+        val analyzer = Analyzer(null)
+        val brief = BriefBuilder().build(
+            BriefInput(Color.WHITE, game.moves, game.startFen, analyzer.position(game.position.fen), analyzer.move(game.lastMove!!))
+        )
+        assertContains(brief, "White has pieces en prise ${BriefBuilder.STATIC_CHECK}: bishop on g5")
+        assertContains(brief, "Black's attacked pieces ${BriefBuilder.STATIC_CHECK}:")
+        assertContains(BriefBuilder.STATIC_CHECK, "can miss pins")
+    }
+
+    @Test
+    fun `current engine lines can be withheld`()= runTest {
         val game = Game()
         game.play("e2e4")
         val line = dev.chessfriend.analysis.LineInsight(1, null, listOf("c5", "Nf3"), dev.chessfriend.analysis.Eval(dev.chessfriend.engine.Score(cp = 30)), 20)

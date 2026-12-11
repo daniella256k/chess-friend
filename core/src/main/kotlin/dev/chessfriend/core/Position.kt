@@ -100,17 +100,27 @@ class Position(val fen: String = START_FEN) {
     /**
      * Pieces of [color] that the opponent attacks, with whether they are
      * defended and the value of the cheapest attacker. Kings are left out
-     * (that's check). A static heuristic: it ignores pins and x-rays, which
-     * is fine for "you left your knight hanging" style hints.
+     * (that's check).
+     *
+     * Partly pin-aware: when the attacking side is the side to move, an
+     * attacker counts only if it has a legal capture onto the target, so a
+     * pinned attacker (or any capture that would leave its king in check) is
+     * dropped. When the attacked side is to move, attackers are counted
+     * statically, pins included. Defenders are always counted statically,
+     * and x-rays are ignored in both directions. Fine for "you left your
+     * knight hanging" style hints, not a substitute for the engine.
      */
     fun threatsAgainst(color: Color): List<Threat> {
         val result = mutableListOf<Threat>()
+        val attackerToMove = sideToMove == color.opposite
+        val legalCaptures = if (attackerToMove) legalMoves() else emptyList()
         for ((square, piece) in pieces()) {
             if (piece.color != color || piece.type == PieceType.KING) continue
             val csq = square.toC()
-            val attackers = board.squareAttackedBy(csq, color.opposite.toSide())
-            if (attackers == 0L) continue
-            val cheapest = squaresIn(attackers).minOf { pieceAt(it)?.type?.value ?: 0 }
+            val attackers = squaresIn(board.squareAttackedBy(csq, color.opposite.toSide()))
+                .filter { from -> !attackerToMove || legalCaptures.any { it.from == from && it.to == square } }
+            if (attackers.isEmpty()) continue
+            val cheapest = attackers.minOf { pieceAt(it)?.type?.value ?: 0 }
             val defended = board.squareAttackedBy(csq, color.toSide()) != 0L
             result += Threat(square, piece, cheapest, defended)
         }
