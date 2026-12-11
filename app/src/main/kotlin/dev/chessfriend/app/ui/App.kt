@@ -39,6 +39,9 @@ import dev.chessfriend.core.GameStatus
 @Composable
 fun App(controller: AppController) {
     var settingsOpen by remember { mutableStateOf(false) }
+    // Engine lines start hidden so the top move isn't always in view; one toggle for both layouts.
+    var engineShown by remember { mutableStateOf(false) }
+    val toggleEngine = { engineShown = !engineShown }
     ChessFriendTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
@@ -49,8 +52,8 @@ fun App(controller: AppController) {
                 val sideWidth = 210.dp
                 val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    BoardColumn(controller, compact = !showSide, modifier = Modifier.weight(1f).fillMaxHeight())
-                    if (showSide) SideColumn(controller, Modifier.width(sideWidth).fillMaxHeight())
+                    BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, modifier = Modifier.weight(1f).fillMaxHeight())
+                    if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight())
                     CoachPanel(controller, onOpenSettings = { settingsOpen = true }, modifier = Modifier.width(coachWidth).fillMaxHeight())
                 }
             }
@@ -61,7 +64,7 @@ fun App(controller: AppController) {
 }
 
 @Composable
-private fun BoardColumn(controller: AppController, compact: Boolean, modifier: Modifier) {
+private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
     val board = controller.board
     val settings = controller.settings
     Column(modifier) {
@@ -89,7 +92,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, modifier: M
         if (compact) {
             // No room for the moves column: a one-line strip under the board instead.
             Spacer(Modifier.height(8.dp))
-            MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight)
+            MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(10.dp))
         GameControls(controller)
@@ -150,12 +153,12 @@ private fun GameControls(controller: AppController) {
 }
 
 @Composable
-private fun SideColumn(controller: AppController, modifier: Modifier) {
+private fun SideColumn(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
     Column(modifier) {
         SectionTitle("Moves")
         MoveList(controller.board.moves, controller.moveClasses, Modifier.weight(1f).fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        SectionTitle("Engine")
-        EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
+        SectionTitle("Engine", expanded = engineShown, onToggle = onToggleEngine)
+        if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
     }
 }

@@ -2,6 +2,7 @@ package dev.chessfriend.app.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -130,9 +131,15 @@ fun EngineLines(insight: PositionInsight?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, expanded: Boolean = true, onToggle: (() -> Unit)? = null) {
     Column(modifier) {
-        Text(text.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // With onToggle the title becomes a caret header that opens and closes its section.
+        val label = if (onToggle == null) text.uppercase() else "${if (expanded) "▾" else "▸"} ${text.uppercase()}"
+        Text(
+            label,
+            if (onToggle == null) Modifier else Modifier.fillMaxWidth().clickable(onClick = onToggle),
+            fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(4.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(4.dp))
@@ -142,7 +149,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 /** Moves and the engine's best line in two single lines, for narrow windows. */
 @Composable
-fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: PositionInsight?) {
+fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: PositionInsight?, engineShown: Boolean, onToggleEngine: () -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(moves.size) { scroll.scrollTo(scroll.maxValue) }
     Column(Modifier.fillMaxWidth()) {
@@ -157,9 +164,12 @@ fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: Po
                 Spacer(Modifier.width(8.dp))
             }
         }
-        insight?.lines?.firstOrNull()?.let { line ->
+        val line = insight?.lines?.firstOrNull()
+        if (line != null || !engineShown) {
+            val text = if (engineShown && line != null) "▾ ${line.eval.display()}  ${line.san.take(6).joinToString(" ")}" else "▸ Engine line"
             Text(
-                "${line.eval.display()}  ${line.san.take(6).joinToString(" ")}",
+                text,
+                Modifier.clickable(onClick = onToggleEngine),
                 fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
