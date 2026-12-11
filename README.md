@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo.png" width="144" alt="chess-friend logo">
+
 <img src="app/src/main/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wK.svg" width="40" alt="">
 
 # chess-friend

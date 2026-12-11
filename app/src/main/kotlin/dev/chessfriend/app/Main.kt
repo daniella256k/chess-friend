@@ -29,7 +29,14 @@ fun main() {
             title = "Chess Friend",
             state = state,
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(WindowSettings.MIN_WIDTH, WindowSettings.MIN_HEIGHT) }
+            LaunchedEffect(Unit) {
+                window.minimumSize = java.awt.Dimension(WindowSettings.MIN_WIDTH, WindowSettings.MIN_HEIGHT)
+                // Pixel-art logo in two hand-drawn sizes: Windows picks the 16px one for the title bar
+                // and the 36px one for the taskbar / Alt-Tab, so neither gets blurrily resampled.
+                window.iconImages = listOf("logo/logo-16.png", "logo/logo.png").map { path ->
+                    Thread.currentThread().contextClassLoader.getResourceAsStream(path)!!.use(javax.imageio.ImageIO::read)
+                }
+            }
             App(controller)
         }
     }
