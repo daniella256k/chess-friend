@@ -223,3 +223,32 @@ fun PromotionDialog(color: Color, onPick: (PieceType?) -> Unit) {
         }
     }
 }
+
+/** Pieces taken from [victim] over [moves], en passant included, in display order (pawns first). */
+fun capturedPieces(moves: List<dev.chessfriend.core.MoveRecord>, victim: Color): List<PieceType> =
+    moves.mapNotNull { m ->
+        m.captured ?: if (m.piece.type == PieceType.PAWN && m.move.from.file != m.move.to.file) Piece(m.color.opposite, PieceType.PAWN) else null
+    }
+        .filter { it.color == victim }
+        .map { it.type }
+        .sortedBy { listOf(PieceType.PAWN, PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN, PieceType.KING).indexOf(it) }
+
+/** A strip of small pieces [captor] has taken, grouped by type (pieces of a group overlap). */
+@Composable
+fun CapturedStrip(moves: List<dev.chessfriend.core.MoveRecord>, captor: Color, modifier: Modifier = Modifier) {
+    val pieces = rememberPieceSet()
+    val taken = remember(moves) { capturedPieces(moves, captor.opposite) }
+    BoxWithConstraints(modifier) {
+        val pieceSize = maxHeight
+        val step = pieceSize * 0.5f       // next piece of the same type
+        val groupStep = pieceSize * 1.05f // first piece of a new type
+        var x = 0.dp
+        taken.forEachIndexed { i, type ->
+            if (i > 0) x += if (taken[i - 1] == type) step else groupStep
+            Image(
+                pieces.getValue(Piece(captor.opposite, type).code), type.displayName,
+                Modifier.offset(x = x).size(pieceSize),
+            )
+        }
+    }
+}

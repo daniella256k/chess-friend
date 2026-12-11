@@ -70,11 +70,18 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
             val barSpace = if (settings.board.showEvalBar) 30.dp else 0.dp
             val statusHeight = 28.dp
             val statusGap = 8.dp
-            val side = minOf(maxWidth - barSpace, maxHeight - statusHeight - statusGap).coerceAtLeast(0.dp)
+            // A strip of captured pieces above and below the board, for the player on that side.
+            val capturedHeight = 22.dp
+            val capturedGap = 4.dp
+            val capturedSpace = (capturedHeight + capturedGap) * 2
+            val side = minOf(maxWidth - barSpace, maxHeight - statusHeight - statusGap - capturedSpace).coerceAtLeast(0.dp)
+            val topColor = if (controller.flipped) Color.WHITE else Color.BLACK
             Column(Modifier.width(side + barSpace)) {
                 // As wide as the board, so the engine name lines up with the board's right edge.
                 StatusLine(controller, Modifier.fillMaxWidth().height(statusHeight))
                 Spacer(Modifier.height(statusGap))
+                CapturedStrip(board.moves, topColor, Modifier.padding(start = barSpace).fillMaxWidth().height(capturedHeight))
+                Spacer(Modifier.height(capturedGap))
                 Row(Modifier.height(side)) {
                     if (settings.board.showEvalBar) {
                         EvalBar(controller.currentInsight, controller.flipped, Modifier.padding(end = 8.dp))
@@ -90,6 +97,8 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
                         modifier = Modifier.size(side),
                     )
                 }
+                Spacer(Modifier.height(capturedGap))
+                CapturedStrip(board.moves, topColor.opposite, Modifier.padding(start = barSpace).fillMaxWidth().height(capturedHeight))
             }
         }
         if (compact) {
