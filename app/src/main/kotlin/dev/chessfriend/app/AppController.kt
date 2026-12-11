@@ -560,7 +560,7 @@ class AppController(
         val play = settings.play
         val opponent = if (play.vsEngine) "Stockfish limited to about ${play.engineElo} Elo" else null
         return briefBuilder.build(
-            BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = board.opening),
+            BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = board.opening, gameStatus = board.status),
         )
     }
 

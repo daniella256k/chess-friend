@@ -4,6 +4,7 @@ import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.analysis.MoveInsight
 import dev.chessfriend.analysis.PositionInsight
 import dev.chessfriend.core.Color
+import dev.chessfriend.core.GameStatus
 import dev.chessfriend.core.MoveRecord
 import dev.chessfriend.core.OpeningMatch
 import dev.chessfriend.core.Position
@@ -46,6 +47,11 @@ data class BriefInput(
     val showCurrentLines: Boolean = true,
     /** The named opening the game has reached, from the opening list. */
     val opening: OpeningMatch? = null,
+    /**
+     * The game's status, when known. Unlike [current]'s, which comes from the
+     * FEN alone, it can see the move history (threefold repetition).
+     */
+    val gameStatus: GameStatus? = null,
 )
 
 /**
@@ -95,7 +101,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         val cur = input.current
         appendLine("## Current position (${cur.sideToMove.displayName} to move)")
         if (s.includeFen) appendLine("FEN: `${cur.fen}`")
-        appendLine("Status: ${cur.status.describe()}${if (cur.inCheck) ", ${cur.sideToMove.displayName} is in check" else ""}")
+        appendLine("Status: ${(input.gameStatus ?: cur.status).describe()}${if (cur.inCheck) ", ${cur.sideToMove.displayName} is in check" else ""}")
         appendLine("Phase: ${cur.phase.name.lowercase()}")
         appendLine("Material: White ${cur.material.white}, Black ${cur.material.black} (${balance(cur.material.balance)})")
         cur.eval?.let { appendLine("Eval: ${it.display()} (${it.verdict()}), depth ${cur.depth}") }

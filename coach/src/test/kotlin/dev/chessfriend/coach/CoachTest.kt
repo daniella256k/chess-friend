@@ -113,6 +113,17 @@ class CoachTest {
     }
 
     @Test
+    fun `brief reports a threefold repetition from the game status`() = runTest {
+        val game = Game()
+        repeat(2) { listOf("g1f3", "g8f6", "f3g1", "f6g8").forEach { game.play(it) } }
+        assertEquals(dev.chessfriend.core.GameStatus.Draw("threefold repetition"), game.status)
+        val current = Analyzer(null).position(game.position.fen)
+        val brief = BriefBuilder().build(BriefInput(Color.WHITE, game.moves, game.startFen, current, gameStatus = game.status))
+        assertContains(brief, "Status: draw by threefold repetition")
+        assertContains(BriefBuilder().build(BriefInput(Color.WHITE, game.moves, game.startFen, current)), "Status: in progress")
+    }
+
+    @Test
     fun `threat lines are marked as a static check`() = runTest {
         val game = Game()
         listOf("d2d4", "e7e5", "c1g5").forEach { game.play(it) } // 2. Bg5?? hangs the bishop to Qxg5
