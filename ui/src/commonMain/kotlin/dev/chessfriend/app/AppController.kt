@@ -148,6 +148,8 @@ class AppController(
     var coachBusy by mutableStateOf(false)
         private set
     private var activeCoachEntry: Long? = null
+    /** Plies on the board that the reply in flight is about: undoing past them makes it stale. */
+    private var activeCoachPlies = 0
     /** The live review in flight, if any: the student's next move interrupts it. */
     private var autoReviewEntry: Long? = null
     /** Entries cancelled by an interruption rather than by Stop. */
@@ -233,11 +235,16 @@ class AppController(
     }
 
     fun undo() {
-        stopCoach()
         cancelGameJobs()
         // Against the engine, take back the engine's reply too so it's the player's turn again.
         game.undo()?.let { forget(it) }
         if (settings.play.vsEngine && game.sideToMove != settings.play.playerColor) game.undo()?.let { forget(it) }
+        // A review still waiting out its delay would cover moves the player just took back.
+        pendingReview?.cancel()
+        // The player can keep playing while the coach thinks and take back later moves without
+        // losing that reply; it stops only when its own position is taken back. A live review
+        // covers every move up to when it started, so any undo stops it.
+        if (activeCoachPlies > game.moves.size) coachJob?.cancel()
         reviewedPlies = reviewedPlies.coerceAtMost(game.moves.size)
         forgetReviewsBeyond(game.moves.size)
         refresh()
@@ -540,6 +547,7 @@ class AppController(
         val id = ids.incrementAndGet()
         coachEntries += CoachEntry(id, kind, title, streaming = true, coversPlies = coversPlies)
         activeCoachEntry = id
+        activeCoachPlies = coversPlies ?: game.moves.size
         autoReviewEntry = if (live) id else null
         coachBusy = true
         return scope.launch {
