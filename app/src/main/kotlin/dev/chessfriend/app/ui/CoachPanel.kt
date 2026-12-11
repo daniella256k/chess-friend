@@ -268,14 +268,16 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?) {
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape)
             .padding(12.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                entry.title, Modifier.weight(1f, fill = false),
-                fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            entry.classification?.let { Spacer(Modifier.width(8.dp)); ClassChip(it) }
-            Spacer(Modifier.weight(0.01f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Title and chip take all the free space, so the spinner and "Hide" stay at the right edge.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    entry.title, Modifier.weight(1f, fill = false),
+                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                entry.classification?.let { Spacer(Modifier.width(8.dp)); ClassChip(it) }
+            }
             if (entry.streaming) {
                 Spacer(Modifier.width(8.dp))
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
