@@ -71,8 +71,6 @@ private val scheme = darkColorScheme(
 // shape scale, so every button passes ButtonShape explicitly.
 val ButtonShape = RoundedCornerShape(10.dp)
 val TurnBadgeShape = RoundedCornerShape(10.dp)
-/** For small inline tags (a line of text tall). */
-val BadgeShape = RoundedCornerShape(5.dp)
 
 private val shapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),

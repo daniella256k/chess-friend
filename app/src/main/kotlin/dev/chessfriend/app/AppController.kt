@@ -58,7 +58,7 @@ data class BoardUi(
     val sideToMove: Color,
     val status: GameStatus,
     val lastMove: MoveRecord?,
-    /** The opening the game has reached, kept after it leaves book (see [OpeningMatch.pliesOutOfBook]). */
+    /** The deepest opening the game has reached; it stays put once the game leaves book. */
     val opening: OpeningMatch?,
 )
 

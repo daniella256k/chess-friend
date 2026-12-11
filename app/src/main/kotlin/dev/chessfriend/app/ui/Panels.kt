@@ -2,7 +2,6 @@ package dev.chessfriend.app.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -151,72 +149,36 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, expanded: Boolean 
 }
 
 
-/** How long the opening name stays up after the game leaves known theory: three full moves. */
-const val OPENING_SHOWN_PLIES_OUT_OF_BOOK = 6
-
-/** The opening, while the game is in it or just out of it. */
-private fun OpeningMatch?.shown(): OpeningMatch? = this?.takeIf { it.pliesOutOfBook <= OPENING_SHOWN_PLIES_OUT_OF_BOOK }
-
 /**
  * The opening's name and ECO code on one line, its variation on the next.
  * Always two lines tall, even with nothing to show, so the moves below never
- * move. Once the game leaves book the name fades and a small "out of book"
- * tag takes the end of the second line; a few moves later the name goes.
+ * move. Once the game leaves book the label simply stops changing and keeps
+ * showing the last opening reached.
  */
 @Composable
 fun OpeningLabel(match: OpeningMatch?, modifier: Modifier = Modifier) {
-    val m = match.shown()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val fade = if (m == null || m.inBook) 1f else 0.6f
     Column(modifier) {
-        Row(Modifier.graphicsLayer { alpha = fade }, verticalAlignment = Alignment.CenterVertically) {
-            Text(m?.opening?.eco.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = muted)
-            Spacer(Modifier.width(6.dp))
-            Text(m?.opening?.family.orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                m?.opening?.variation.orEmpty(),
-                Modifier.weight(1f, fill = false).graphicsLayer { alpha = fade },
-                fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (m != null && !m.inBook) {
-                if (m.opening.variation != null) Spacer(Modifier.width(6.dp))
-                OutOfBookTag()
-            }
+            Text(match?.opening?.eco.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = muted)
+            Spacer(Modifier.width(6.dp))
+            Text(match?.opening?.family.orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Text(
+            match?.opening?.variation.orEmpty(),
+            fontSize = 12.sp, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
-}
-
-/** A small outlined tag, sized to sit inside a 12sp line without making it taller. */
-@Composable
-private fun OutOfBookTag() {
-    val colors = MaterialTheme.colorScheme
-    Text(
-        "out of book",
-        Modifier
-            .border(1.dp, colors.outlineVariant, BadgeShape)
-            .padding(horizontal = 6.dp),
-        fontSize = 10.sp, lineHeight = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, softWrap = false,
-    )
 }
 
 /** The opening as one line, for the narrow layout; an empty line when there is none, so the moves stay put. */
 @Composable
 private fun OpeningLine(match: OpeningMatch?) {
-    val m = match.shown()
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            m?.let { "${it.opening.eco}  ${it.opening.name}" }.orEmpty(),
-            Modifier.weight(1f, fill = false).graphicsLayer { alpha = if (m == null || m.inBook) 1f else 0.6f },
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        if (m != null && !m.inBook) {
-            Spacer(Modifier.width(6.dp))
-            OutOfBookTag()
-        }
-    }
+    Text(
+        match?.let { "${it.opening.eco}  ${it.opening.name}" }.orEmpty(),
+        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** Moves and the engine's best line in two single lines, for narrow windows. */
