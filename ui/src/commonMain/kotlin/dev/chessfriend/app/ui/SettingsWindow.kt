@@ -38,8 +38,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import dev.chessfriend.app.AppController
 import dev.chessfriend.config.AppSettings
 import dev.chessfriend.llm.ProviderKind
@@ -52,7 +50,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun SettingsWindow(controller: AppController, onClose: () -> Unit) {
-    DialogWindow(onCloseRequest = onClose, title = "Settings", state = rememberDialogState(width = 720.dp, height = 680.dp)) {
+    PlatformDialog(title = "Settings", width = 720.dp, height = 680.dp, onClose = onClose) {
         SettingsContent(controller, onClose)
     }
 }
@@ -79,7 +77,7 @@ fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: 
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(shape = ButtonShape, onClick = { openFolder(controller.homeDir) }) { Text("Open config folder") }
+                    openFolder?.let { open -> TextButton(shape = ButtonShape, onClick = { open(controller.homeDir) }) { Text("Open config folder") } }
                     Spacer(Modifier.weight(1f))
                     TextButton(shape = ButtonShape, onClick = onClose) { Text("Cancel") }
                     Spacer(Modifier.width(8.dp))
@@ -133,8 +131,10 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
 private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSettings) -> Unit) {
     val c = s.coach
     Choice("Persona (system prompt)", c.systemPrompt, controller.personas.ifEmpty { listOf(c.systemPrompt) }, { it }) { set(s.copy(coach = c.copy(systemPrompt = it))) }
-    Row {
-        TextButton(shape = ButtonShape, onClick = { openFolder(controller.promptsDir) }) { Text("Open prompts folder") }
+    openFolder?.let { open ->
+        Row {
+            TextButton(shape = ButtonShape, onClick = { open(controller.promptsDir) }) { Text("Open prompts folder") }
+        }
     }
     Hint("Personas are the .md files in prompts/system; add a file to add a persona. The message templates are in prompts/.")
     Toggle("Auto-review my moves", c.autoReview) { set(s.copy(coach = c.copy(autoReview = it))) }
@@ -160,12 +160,12 @@ private fun EngineTab(controller: AppController, s: AppSettings, set: (AppSettin
     val e = s.engine
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { Field("Stockfish path", e.path) { set(s.copy(engine = e.copy(path = it))) } }
-        Spacer(Modifier.width(8.dp))
-        OutlinedButton(shape = ButtonShape, onClick = {
-            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose Stockfish", java.awt.FileDialog.LOAD)
-            dialog.isVisible = true
-            if (dialog.file != null) set(s.copy(engine = e.copy(path = java.io.File(dialog.directory, dialog.file).absolutePath)))
-        }) { Text("Browse") }
+        pickEngineFile?.let { pick ->
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(shape = ButtonShape, onClick = {
+                pick()?.let { set(s.copy(engine = e.copy(path = it))) }
+            }) { Text("Browse") }
+        }
     }
     Hint("Leave blank to use stockfish*.exe from ${controller.enginesDir} or PATH.")
     IntSlider("Search depth", e.depth, 6..30) { set(s.copy(engine = e.copy(depth = it))) }

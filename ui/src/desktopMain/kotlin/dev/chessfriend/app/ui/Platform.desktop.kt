@@ -1,0 +1,59 @@
+package dev.chessfriend.app.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.res.loadSvgPainter
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.DialogWindow
+import androidx.compose.ui.window.rememberDialogState
+import java.io.File
+
+@Composable
+actual fun PlatformDialog(
+    title: String,
+    width: Dp,
+    height: Dp,
+    onClose: () -> Unit,
+    resizable: Boolean,
+    content: @Composable () -> Unit,
+) {
+    DialogWindow(
+        onCloseRequest = onClose,
+        title = title,
+        state = rememberDialogState(width = width, height = height),
+        resizable = resizable,
+    ) { content() }
+}
+
+@Composable
+actual fun VerticalScrollbar(state: ScrollState, modifier: Modifier) =
+    androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(state), modifier)
+
+@Composable
+actual fun VerticalScrollbar(state: LazyListState, modifier: Modifier) =
+    androidx.compose.foundation.VerticalScrollbar(rememberScrollbarAdapter(state), modifier)
+
+actual fun loadResourceSvg(path: String, density: Density): Painter {
+    val stream = Thread.currentThread().contextClassLoader.getResourceAsStream(path) ?: error("Missing resource $path")
+    return stream.use { loadSvgPainter(it, density) }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun plainTextClip(text: String): ClipEntry = ClipEntry(java.awt.datatransfer.StringSelection(text))
+
+actual val openFolder: ((File) -> Unit)? = { dir ->
+    runCatching { dir.mkdirs(); java.awt.Desktop.getDesktop().open(dir) }
+}
+
+actual val pickEngineFile: (() -> String?)? = {
+    val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose Stockfish", java.awt.FileDialog.LOAD)
+    dialog.isVisible = true
+    dialog.file?.let { File(dialog.directory, it).absolutePath }
+}

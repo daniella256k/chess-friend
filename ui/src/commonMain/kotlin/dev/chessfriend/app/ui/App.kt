@@ -19,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalClipboard
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -185,9 +188,11 @@ private fun StatusLine(controller: AppController, modifier: Modifier) {
 private fun GameControls(controller: AppController) {
     val play = controller.settings.play
     val hasMoves = controller.board.moves.isNotEmpty()
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     ShrinkRow(Modifier.fillMaxWidth()) {
         RowButton("Undo", controller::undo, enabled = hasMoves)
-        RowButton("Copy PGN", controller::copyPgn, enabled = hasMoves)
+        RowButton("Copy PGN", { scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } }, enabled = hasMoves)
         // Play-mode toggles: filled when on, outlined when off.
         RowButton(
             if (play.vsEngine) "Vs Stockfish" else "Free Play",

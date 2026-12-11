@@ -93,8 +93,8 @@ data class CoachEntry(
 
 /**
  * The app's state holder. Owns the game, the engines and the coach session,
- * and exposes Compose state for the UI. All mutation happens on the Swing
- * main thread (its [scope] uses Dispatchers.Main).
+ * and exposes Compose state for the UI. All mutation happens on the UI
+ * thread (its [scope] uses Dispatchers.Main).
  */
 class AppController(
     private val store: SettingsStore = SettingsStore(AppPaths.home),
@@ -235,11 +235,11 @@ class AppController(
         saveSettings(settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
     }
 
-    fun copyPgn() {
+    /** The game so far as PGN, for the clipboard. */
+    fun pgn(): String {
         val white = if (settings.play.vsEngine && settings.play.playerColor == Color.BLACK) "Stockfish" else "Player"
         val black = if (settings.play.vsEngine && settings.play.playerColor == Color.WHITE) "Stockfish" else "Player"
-        val sel = java.awt.datatransfer.StringSelection(game.pgn(white, black))
-        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(sel, sel)
+        return game.pgn(white, black)
     }
 
     /**

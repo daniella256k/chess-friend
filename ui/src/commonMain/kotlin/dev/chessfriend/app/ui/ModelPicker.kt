@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -198,7 +196,7 @@ internal fun ModelPicker(
                                 )
                             }
                         }
-                        VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
+                        VerticalScrollbar(listState, Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
                     }
                 } else if (!loading && error == null && models.isNotEmpty()) {
                     Text("No model matches \"${query.orEmpty().trim()}\". The typed id is still used as is.",

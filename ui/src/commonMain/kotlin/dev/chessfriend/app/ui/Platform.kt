@@ -1,0 +1,44 @@
+package dev.chessfriend.app.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import java.io.File
+
+// What the shared UI needs from the platform it runs on. Each is implemented
+// in desktopMain and androidMain; nothing else in the shared code is platform-specific.
+
+/** A dialog: its own window on desktop, an overlay on Android. */
+@Composable
+expect fun PlatformDialog(
+    title: String,
+    width: Dp,
+    height: Dp,
+    onClose: () -> Unit,
+    resizable: Boolean = true,
+    content: @Composable () -> Unit,
+)
+
+/** A draggable scrollbar on desktop; nothing on touch screens, where you scroll the content itself. */
+@Composable
+expect fun VerticalScrollbar(state: ScrollState, modifier: Modifier = Modifier)
+
+@Composable
+expect fun VerticalScrollbar(state: LazyListState, modifier: Modifier = Modifier)
+
+/** An SVG from the app's resources, such as `pieces/mpchess/wK.svg`. */
+expect fun loadResourceSvg(path: String, density: Density): Painter
+
+/** A clipboard entry holding plain text, for `LocalClipboard.current.setClipEntry`. */
+expect fun plainTextClip(text: String): ClipEntry
+
+/** Opens a folder in the file manager; null where there's none to open, and the UI hides the button. */
+expect val openFolder: ((File) -> Unit)?
+
+/** Asks for an engine binary and returns its path, or null if cancelled; null where the engine is built in. */
+expect val pickEngineFile: (() -> String?)?

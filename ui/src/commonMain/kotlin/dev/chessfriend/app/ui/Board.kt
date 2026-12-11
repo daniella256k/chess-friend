@@ -28,13 +28,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.loadSvgPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogWindow
-import androidx.compose.ui.window.rememberDialogState
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.Piece
 import dev.chessfriend.core.PieceType
@@ -49,9 +46,7 @@ fun rememberPieceSet(name: String = "mpchess"): Map<String, Painter> {
     return remember(name, density) {
         val codes = listOf("w", "b").flatMap { c -> "KQRBNP".map { "$c$it" } }
         codes.associateWith { code ->
-            val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("pieces/$name/$code.svg")
-                ?: error("Missing piece $name/$code")
-            stream.use { loadSvgPainter(it, density) }
+            loadResourceSvg("pieces/$name/$code.svg", density)
         }
     }
 }
@@ -202,12 +197,7 @@ private fun CoordLabel(text: String, at: Offset, onLight: Boolean, size: android
 @Composable
 fun PromotionDialog(color: Color, onPick: (PieceType?) -> Unit) {
     val pieces = rememberPieceSet()
-    DialogWindow(
-        onCloseRequest = { onPick(null) },
-        title = "Promote to",
-        state = rememberDialogState(width = 380.dp, height = 150.dp),
-        resizable = false,
-    ) {
+    PlatformDialog(title = "Promote to", width = 380.dp, height = 150.dp, onClose = { onPick(null) }, resizable = false) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Row(Modifier.padding(12.dp)) {
                 for (t in listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT)) {

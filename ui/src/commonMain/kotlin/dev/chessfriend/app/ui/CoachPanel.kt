@@ -1,10 +1,8 @@
 package dev.chessfriend.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.key
@@ -143,10 +141,7 @@ private fun ChatList(entries: List<CoachEntry>) {
                 }
             }
         }
-        VerticalScrollbar(
-            rememberScrollbarAdapter(scroll),
-            Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-        )
+        VerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         if (!follow) {
             val scope = rememberCoroutineScope()
             SmallFloatingActionButton(
@@ -213,10 +208,12 @@ private fun PersonaPicker(controller: AppController) {
             controller.personas.forEach { name ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { open = false; controller.selectPersona(name) })
             }
-            DropdownMenuItem(
-                text = { Text("Open prompts folder", fontStyle = FontStyle.Italic) },
-                onClick = { open = false; openFolder(controller.promptsDir) },
-            )
+            openFolder?.let { openDir ->
+                DropdownMenuItem(
+                    text = { Text("Open prompts folder", fontStyle = FontStyle.Italic) },
+                    onClick = { open = false; openDir(controller.promptsDir) },
+                )
+            }
         }
     }
 }
@@ -372,9 +369,5 @@ private fun QuestionInput(onSend: (String) -> Unit) {
         Spacer(Modifier.width(8.dp))
         Button(shape = ButtonShape, onClick = ::send, enabled = text.isNotBlank(), modifier = Modifier.height(56.dp)) { Text("Ask") }
     }
-}
-
-fun openFolder(dir: java.io.File) {
-    runCatching { dir.mkdirs(); java.awt.Desktop.getDesktop().open(dir) }
 }
 

@@ -20,11 +20,13 @@ dependencyResolutionManagement {
 }
 
 // Dependencies point downward only:
-//   app -> config -> coach -> {analysis -> engine -> core, llm}
+//   app -> ui -> config -> coach -> {analysis -> engine -> core, llm}
+// app is the desktop launcher; ui is shared with the Android app.
 include(":core")
 include(":engine")
 include(":analysis")
 include(":llm")
 include(":coach")
 include(":config")
+include(":ui")
 include(":app")

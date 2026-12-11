@@ -7,12 +7,10 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":coach"))
-    implementation(project(":config"))
+    implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.swing)
-    implementation(libs.markdown.renderer.m3)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
 }
@@ -49,3 +47,6 @@ tasks.register<JavaExec>("liveCheck") {
     )
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
+
+// app's test sources are the snapshot and live-check runners above, not unit tests (those are in :ui).
+tasks.test { failOnNoDiscoveredTests = false }

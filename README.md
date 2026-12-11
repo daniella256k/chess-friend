@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/src/main/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="app/src/main/resources/pieces/mpchess/wK.svg" width="40" alt=""><img src="app/src/main/resources/logo/logo.svg" width="40" alt="chess-friend logo">
+<img src="ui/src/desktopMain/resources/pieces/mpchess/wP.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wN.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wB.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wR.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wQ.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/wK.svg" width="40" alt=""><img src="ui/src/desktopMain/resources/logo/logo.svg" width="40" alt="chess-friend logo">
 
 # chess-friend
 
@@ -38,7 +38,7 @@ The coach explains those facts instead of inventing its own. Curious what it was
 
 ## 🚀 Getting started
 
-**You'll need:** JDK 21 (Gradle finds it through the toolchain).
+**You'll need:** JDK 21 (Gradle finds it through the toolchain) and the Android SDK, since the shared UI module also builds for Android. Gradle finds the SDK through `ANDROID_HOME` or `sdk.dir` in `local.properties`; Android Studio sets one up.
 
 ```powershell
 .\gradlew.bat :app:run
@@ -94,7 +94,9 @@ A Gradle multi-module Kotlin/JVM project. Dependencies only point downward:
 ```
 module     what's inside                                    depends on
 ────────── ──────────────────────────────────────────────── ───────────────
-app        Compose Desktop UI, AppController (state holder)
+app        desktop launcher: window, icon                    ui
+ui         Compose UI, AppController (state holder);       config
+           shared by desktop and Android
 config     settings.json, encrypted keys, prompt files      coach
 coach      brief builder, prompt templates, chat session    analysis, llm
 analysis   evals, win %, move classes, threats, SAN lines   engine
@@ -106,6 +108,8 @@ core       game, positions, moves (wraps chesslib)
 **House rules**
 
 - `core` is the only module that touches chesslib.
+- `ui` is shared with Android. Anything platform-specific (windows, clipboard, file pickers, SVG loading) goes through `ui/src/commonMain/.../ui/Platform.kt`, with versions in `desktopMain` and `androidMain`.
+- Modules below `ui` stay plain Kotlin/JVM, compiled to Java 17 bytecode so Android can use them as they are.
 - `engine.ChessEngine` and `llm.LlmProvider` are interfaces, so tests use fakes.
 - Adding a provider means one entry in `llm.ProviderKind`.
 - New teaching facts belong in `analysis` (deterministic), then get a line in `coach.BriefBuilder`.
@@ -132,12 +136,12 @@ chess-friend is free software: you can redistribute it and/or modify it under th
 
 **Credits**
 
-- The **mpchess** piece set (`app/src/main/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
+- The **mpchess** piece set (`ui/src/desktopMain/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
 - **Stockfish**, which the app runs as a separate program, is GPL-3.0.
 
 <div align="center">
 <br>
-<img src="app/src/main/resources/pieces/mpchess/bK.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bQ.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bR.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bB.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bN.svg" width="28" alt=""><img src="app/src/main/resources/pieces/mpchess/bP.svg" width="28" alt="">
+<img src="ui/src/desktopMain/resources/pieces/mpchess/bK.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bQ.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bR.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bB.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bN.svg" width="28" alt=""><img src="ui/src/desktopMain/resources/pieces/mpchess/bP.svg" width="28" alt="">
 <br>
 <sub>good luck, have fun~</sub>
 </div>
