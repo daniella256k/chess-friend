@@ -65,6 +65,15 @@ tasks.register<JavaExec>("snapshot") {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
 
+// The README's screenshots (desktop and phone), with a hand-written chat (no LLM is called). Needs Stockfish.
+tasks.register<JavaExec>("readmeScreenshot") {
+    group = "documentation"
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("dev.chessfriend.app.RenderReadmeScreenshotKt")
+    args(rootProject.file("docs").absolutePath)
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
+
 // End-to-end turn check against the real config: costs real LLM tokens.
 tasks.register<JavaExec>("liveCheck") {
     group = "verification"

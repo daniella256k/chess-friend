@@ -8,6 +8,10 @@
 
 *A chess tutor for desktop and Android that plays with you, watches every move, and explains what happened in plain words.*
 
+<img src="docs/screenshot.png" width="77%" alt="chess-friend on desktop: a Queen's Indian game on the board, the move list, and the coach explaining the last two moves"> <img src="docs/screenshot-phone.png" width="20.7%" alt="The same game in the Android app, with the coach's review under the board">
+
+<sub>On the board: Sämisch – Nimzowitsch, Copenhagen 1923.</sub>
+
 </div>
 
 ---
