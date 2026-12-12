@@ -71,8 +71,8 @@ jobs:
             macos-*) cp "$out"/dmg/*.dmg "dist/Chess-Friend-$VERSION-$NAME.dmg" ;;
             linux-*)
               cp "$out"/deb/*.deb "dist/Chess-Friend-$VERSION-$NAME.deb"
-              # For distributions that don't use .deb: unpack and run bin/chess-friend.
-              tar -czf "dist/Chess-Friend-$VERSION-$NAME.tar.gz" -C "$out/app" chess-friend
+              # For distributions that don't use .deb: unpack and run Chess-Friend/bin/Chess-Friend.
+              tar -czf "dist/Chess-Friend-$VERSION-$NAME.tar.gz" -C "$out/app" Chess-Friend
               ;;
           esac
           ls -l dist
@@ -90,7 +90,12 @@ jobs:
           case "$NAME" in
             windows-*) app=("$out/Chess Friend/Chess Friend.exe") ;;
             macos-*) app=("$out/Chess Friend.app/Contents/MacOS/Chess Friend") ;;
-            linux-*) app=(xvfb-run -a /opt/chess-friend/bin/chess-friend) ;;
+            linux-*)
+              # The one the .deb installed.
+              launcher=$(dpkg -L chess-friend | sed -n '\,/bin/Chess-Friend$,p')
+              echo "Installed launcher: $launcher"
+              app=(xvfb-run -a "$launcher")
+              ;;
           esac
           "${app[@]}" > start.log 2>&1 &
           pid=$!

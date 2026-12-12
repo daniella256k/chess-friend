@@ -21,7 +21,9 @@ compose.desktop {
         nativeDistributions {
             // Each one can only be built on its own OS (see .github/workflows/release.yml).
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
-            packageName = "Chess Friend"
+            // Names the app's folder and program. No space on Linux, where people type the path.
+            val onLinux = System.getProperty("os.name").lowercase().contains("linux")
+            packageName = if (onLinux) "Chess-Friend" else "Chess Friend"
             packageVersion = providers.gradleProperty("chessfriend.version").get()
             licenseFile.set(rootProject.file("LICENSE"))
             // From :app:suggestRuntimeModules, plus jdk.crypto.ec for HTTPS to LLM providers on Java 21.

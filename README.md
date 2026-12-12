@@ -47,7 +47,7 @@ Get the file for your system from the [Releases page](https://github.com/daniell
 | **Windows** (64-bit) | `windows-x64.msi` | If SmartScreen appears: **More info → Run anyway**. |
 | **macOS** (Apple Silicon) | `macos-arm64.dmg` | Drag the app to Applications and open it once. When macOS blocks it, go to **System Settings → Privacy & Security → Open Anyway**. |
 | **Linux** (64-bit, Debian or Ubuntu) | `linux-x64.deb` | `sudo apt install ./Chess-Friend-*.deb`. Built for Ubuntu 24.04 and later. |
-| **Linux** (others) | `linux-x64.tar.gz` | Unpack it and run `chess-friend/bin/chess-friend`. |
+| **Linux** (others) | `linux-x64.tar.gz` | Unpack it and run `Chess-Friend/bin/Chess-Friend`. |
 | **Android** 8.0+ (64-bit ARM) | `android-arm64.apk` | Open it on the phone and allow installs from that app when asked. |
 
 The warnings appear because the desktop apps aren't signed with a paid certificate. `SHA256SUMS.txt` on the release lists each file's checksum.
