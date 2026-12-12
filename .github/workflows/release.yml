@@ -102,7 +102,8 @@ jobs:
           sleep 25
           cat start.log
           if ! kill -0 "$pid" 2>/dev/null; then echo "::error::The app exited on its own"; exit 1; fi
-          if grep -q "Exception" start.log; then echo "::error::The app reported an exception"; exit 1; fi
+          # Expected here: runners have no graphics card, so the app falls back to another way of drawing.
+          if grep -v "RenderException: Cannot create Linux GL context" start.log | grep -q "Exception"; then echo "::error::The app reported an exception"; exit 1; fi
           kill "$pid" || true
       - uses: actions/upload-artifact@v7
         with:
