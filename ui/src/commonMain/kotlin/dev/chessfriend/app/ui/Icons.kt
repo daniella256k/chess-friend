@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** The few line icons the phone layout needs, drawn on a 24-unit grid; tint them with `Icon`. */
+/** The app's few line icons, drawn on a 24-unit grid; tint them with `Icon`. */
 object AppIcons {
     val Undo = line("Undo", "M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2")
     val Review = line("Review", "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M20 20l-4.5-4.5")
@@ -19,7 +19,13 @@ object AppIcons {
     val Back = line("Back", "m15 5-7 7 7 7")
     val Previous = line("Previous move", "m15 5-7 7 7 7", width = 3f)
     val Next = line("Next move", "m9 5 7 7-7 7", width = 3f)
-    val Send = line("Send", "M4 12h14M13 6l6 6-6 6")
+    val Send = line("Send", "M12 19V5M6 11l6-6 6 6", width = 2.2f)
+    val Stop = line("Stop", "M8.5 8.5h7v7h-7Z", width = 7f)
+    val SwapAcross = line("Switch sides", "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4")
+    val Document = line("PGN", "M7 3h7l4 4v14H7ZM14 3v4h4M10 12h5M10 16h5")
+    val Assess = line("Assess", "M4 18a8 8 0 1 1 16 0M12 18l4-6")
+    val Clear = line("Clear chat", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
+    val Down = line("Open", "m7 10 5 5 5-5")
 
     /** A cog: eight flat-topped teeth around a ring, with a hole in the middle. */
     private fun gearPath(teeth: Int = 8, outer: Double = 10.0, inner: Double = 7.6, hole: Double = 3.0): String {

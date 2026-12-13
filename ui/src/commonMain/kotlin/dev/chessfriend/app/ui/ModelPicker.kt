@@ -7,17 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -116,47 +112,39 @@ internal fun ModelPicker(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = model,
-                onValueChange = { onModel(it); show(it) },
-                label = { Text("Model") },
-                singleLine = true,
-                trailingIcon = {
-                    TextButton(onClick = { if (open) open = false else show(null) }) {
-                        Text(if (open) "▴" else "▾", fontSize = 16.sp)
+        OutlinedTextField(
+            value = model,
+            onValueChange = { onModel(it); show(it) },
+            label = { Text("Model") },
+            singleLine = true,
+            textStyle = FieldStyle,
+            trailingIcon = {
+                RowButton(
+                    if (open) "Hide list \u25B4" else "Browse models \u25BE", { if (open) open = false else show(null) },
+                    Modifier.padding(end = 4.dp), style = RowButtonStyle.Text,
+                )
+            },
+            modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionDown -> {
+                        if (!open) show(null) else if (matches.isNotEmpty()) highlight = (highlight + 1).coerceAtMost(matches.lastIndex)
+                        true
                     }
-                },
-                modifier = Modifier.weight(1f).onPreviewKeyEvent { e ->
-                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.key) {
-                        Key.DirectionDown -> {
-                            if (!open) show(null) else if (matches.isNotEmpty()) highlight = (highlight + 1).coerceAtMost(matches.lastIndex)
-                            true
-                        }
-                        Key.DirectionUp -> {
-                            if (open && matches.isNotEmpty()) { highlight = (highlight - 1).coerceAtLeast(0); true } else false
-                        }
-                        Key.Enter, Key.NumPadEnter -> {
-                            if (open && highlight in matches.indices) { pick(matches[highlight]); true } else false
-                        }
-                        Key.Escape -> if (open) { open = false; true } else false
-                        else -> false
+                    Key.DirectionUp -> {
+                        if (open && matches.isNotEmpty()) { highlight = (highlight - 1).coerceAtLeast(0); true } else false
                     }
-                },
-            )
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(shape = ButtonShape, onClick = { if (open) open = false else show(null) }) {
-                // Both labels are laid out, one invisible, so the button keeps the wider one's width.
-                Box(contentAlignment = Alignment.Center) {
-                    Text("Browse Models", Modifier.alpha(if (open) 0f else 1f))
-                    Text("Hide List", Modifier.alpha(if (open) 1f else 0f))
+                    Key.Enter, Key.NumPadEnter -> {
+                        if (open && highlight in matches.indices) { pick(matches[highlight]); true } else false
+                    }
+                    Key.Escape -> if (open) { open = false; true } else false
+                    else -> false
                 }
-            }
-        }
+            },
+        )
 
         if (open) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = RoundedCornerShape(10.dp)
             Column(
                 Modifier.fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)

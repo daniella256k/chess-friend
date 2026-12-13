@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,13 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalClipboard
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
@@ -37,12 +31,13 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.GameStatus
-import dev.chessfriend.config.Opponent
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -220,7 +215,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
             MoveStrip(controller, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(12.dp))
-        GameControls(controller, onPastePgn)
+        GameBar(controller, onPastePgn)
     }
 }
 
@@ -239,69 +234,13 @@ private fun StatusLine(controller: AppController, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun GameControls(controller: AppController, onPastePgn: () -> Unit) {
-    val play = controller.settings.play
-    val hasMoves = controller.board.moves.isNotEmpty()
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    ShrinkRow(Modifier.fillMaxWidth()) {
-        RowButton("Undo", controller::undo, enabled = controller.canUndo)
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            RowButton("PGN \u25BE", { menu = true })
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Copy PGN") }, enabled = hasMoves,
-                    onClick = { menu = false; scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } },
-                )
-                DropdownMenuItem(text = { Text("Paste PGN") }, onClick = { menu = false; onPastePgn() })
-            }
-        }
-        // Who plays the other side: filled against the computer, outlined in free play.
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            RowButton(
-                if (play.vsEngine) "Vs ${play.opponent.displayName}" else "${play.opponent.displayName} \u25BE",
-                { menu = true },
-                style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
-                trailing = if (!play.vsEngine) null else { font ->
-                    EloField(play.elo, play.opponent.eloRange, font) { elo ->
-                        val s = controller.settings
-                        controller.saveSettings(s.copy(play = s.play.withElo(elo)))
-                    }
-                    Text(" \u25BE", fontSize = font, maxLines = 1)
-                },
-            )
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                for (opponent in Opponent.entries) DropdownMenuItem(
-                    text = { Text(opponent.displayName, fontWeight = if (opponent == play.opponent) FontWeight.Bold else null) },
-                    onClick = {
-                        menu = false
-                        // Read settings fresh: opening the menu may have saved an Elo edit.
-                        val s = controller.settings
-                        controller.saveSettings(s.copy(play = s.play.copy(opponent = opponent)))
-                    },
-                )
-            }
-        }
-        // Swaps sides mid-game and turns the board; New Game keeps the chosen colour.
-        RowButton(
-            "Playing ${if (play.playerColor == Color.WHITE) "White" else "Black"} ⇄",
-            controller::swapSide,
-            style = RowButtonStyle.Tonal,
-        )
-        RowButton("New Game", controller::newGame)
-    }
-}
-
 /**
- * The opponent's Elo, typed straight into the pill. Digits only, up to four; the
+ * The opponent's Elo, typed straight into the game bar. Digits only, up to four; the
  * field grows with what's typed. Enter or clicking away saves it, clamped to
  * [range]; an empty field or Escape puts back the current setting.
  */
 @Composable
-private fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (Int) -> Unit) {
+internal fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (Int) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(elo.toString())) }
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -309,6 +248,7 @@ private fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (I
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Whenever it isn't being edited, the field shows the saved setting.
     LaunchedEffect(elo, focused) { if (!focused) value = TextFieldValue(elo.toString()) }
+    val focus = remember { FocusRequester() }
 
     val color = LocalContentColor.current
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = fontSize, color = color))
@@ -327,6 +267,21 @@ private fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (I
         modifier = Modifier
             .padding(start = 5.dp)
             .width(width)
+            .focusRequester(focus)
+            // The click that starts an edit only focuses the field: handled by the field, it would
+            // also place the cursor and undo the selection below. Later clicks place it as usual.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (focused) return@awaitEachGesture
+                    down.consume()
+                    focus.requestFocus()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .onGloballyPositioned { c ->
                 coords = c
                 if (focused) editingBounds.value = c.boundsInRoot()

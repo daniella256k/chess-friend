@@ -31,8 +31,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -41,7 +42,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,12 +52,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -88,14 +91,16 @@ fun CoachPanel(
             if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries, onRetry = controller::retry.takeIf { !controller.coachBusy })
         }
         Spacer(Modifier.height(8.dp))
-        ShrinkRow(Modifier.fillMaxWidth()) {
-            RowButton("Review Last Move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy)
-            RowButton("Assess Position", controller::reviewPosition, enabled = !controller.coachBusy)
-            if (controller.coachBusy) RowButton("Stop", controller::stopCoach, style = RowButtonStyle.Text)
-            else RowButton("Clear Chat", controller::clearChat, enabled = entries.isNotEmpty(), style = RowButtonStyle.Text)
+        QuestionInput(onSend = controller::ask, onStop = controller::stopCoach.takeIf { controller.coachBusy }) {
+            RowButton(
+                "Review last move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy,
+                leading = { Icon(AppIcons.Review, null, Modifier.size(16.dp)) },
+            )
+            RowButton(
+                "Assess position", controller::reviewPosition, enabled = !controller.coachBusy,
+                leading = { Icon(AppIcons.Assess, null, Modifier.size(16.dp)) },
+            )
         }
-        Spacer(Modifier.height(6.dp))
-        QuestionInput(onSend = controller::ask)
     }
 }
 
@@ -185,7 +190,28 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.width(8.dp))
-        OutlinedButton(shape = ButtonShape, onClick = onOpenSettings) { Text("Settings", maxLines = 1) }
+        ClearChatButton(controller)
+        BarButton(AppIcons.Settings, "Settings", onOpenSettings, iconSize = 20.dp)
+    }
+}
+
+/** Clears the chat after asking, as it can't be undone. */
+@Composable
+private fun ClearChatButton(controller: AppController) {
+    var asking by remember { mutableStateOf(false) }
+    Box {
+        BarButton(AppIcons.Clear, "Clear chat", { asking = true }, enabled = controller.coachEntries.isNotEmpty(), iconSize = 19.dp)
+        DropdownMenu(expanded = asking, onDismissRequest = { asking = false }) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                Text("Clear the chat?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("This can't be undone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RowButton("Cancel", { asking = false }, style = RowButtonStyle.Text)
+                    RowButton("Clear", { asking = false; controller.clearChat() }, style = RowButtonStyle.Tonal)
+                }
+            }
+        }
     }
 }
 
@@ -370,21 +396,71 @@ private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: B
     }
 }
 
+/**
+ * The box to write to the coach in. [tools], its ready-made questions, go on a
+ * line below the text, with the send button; without them it all fits on one line.
+ */
 @Composable
-internal fun QuestionInput(onSend: (String) -> Unit) {
+internal fun QuestionInput(
+    onSend: (String) -> Unit,
+    /** Set while the coach is answering: the send button then stops it. */
+    onStop: (() -> Unit)? = null,
+    tools: (@Composable () -> Unit)? = null,
+) {
     var text by remember { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
     fun send() { if (text.isNotBlank()) { onSend(text); text = "" } }
-    Row(verticalAlignment = Alignment.Bottom) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 160.dp).onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && !e.isShiftPressed) { send(); true } else false
-            },
-            placeholder = { Text("Ask the coach anything", maxLines = 1) },
-        )
-        Spacer(Modifier.width(8.dp))
-        Button(shape = ButtonShape, onClick = ::send, enabled = text.isNotBlank(), modifier = Modifier.height(56.dp)) { Text("Ask") }
+    val button: @Composable () -> Unit = {
+        if (onStop != null) BarButton(AppIcons.Stop, "Stop", onStop, showLabel = true, filled = true, iconSize = 15.dp)
+        else SendButton(enabled = text.isNotBlank(), onClick = ::send)
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(scheme.surfaceContainer, inputShape)
+            .border(1.dp, if (focused) scheme.primary.copy(alpha = 0.6f) else scheme.outlineVariant, inputShape)
+            .padding(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface, fontSize = 15.sp),
+                cursorBrush = SolidColor(scheme.primary),
+                modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 160.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed) { send(); true } else false
+                    },
+                decorationBox = { field ->
+                    Box(Modifier.padding(horizontal = 8.dp, vertical = 9.dp)) {
+                        if (text.isEmpty()) Text("Ask the coach anything", color = scheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1)
+                        field()
+                    }
+                },
+            )
+            if (tools == null) Box(Modifier.padding(start = 6.dp, bottom = 3.dp)) { button() }
+        }
+        if (tools != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            ShrinkRow(Modifier.weight(1f), content = tools)
+            Spacer(Modifier.width(6.dp))
+            button()
+        }
     }
 }
 
+private val inputShape = RoundedCornerShape(12.dp)
+
+/** Greyed until there's something to send, then gold. */
+@Composable
+private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Tip("Send") {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
+                .background(if (enabled) scheme.primary else scheme.surfaceContainerHighest)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(AppIcons.Send, "Send", Modifier.size(18.dp), tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant.copy(alpha = 0.6f)) }
+    }
+}

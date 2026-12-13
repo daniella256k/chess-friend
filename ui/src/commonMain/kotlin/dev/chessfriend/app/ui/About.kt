@@ -1,19 +1,17 @@
 package dev.chessfriend.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -78,44 +77,47 @@ internal fun AboutTab(controller: AppController) {
         Credit("Multiplatform Markdown Renderer", "Formats the coach's replies.", "Apache-2.0", "https://github.com/mikepenz/multiplatform-markdown-renderer"),
     )
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val logo = remember(density) { loadLogo(density) }
-        androidx.compose.foundation.Image(logo, null, Modifier.size(56.dp))
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text("Chess Friend", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text("Version ${AppInfo.version}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val density = LocalDensity.current
+            val logo = remember(density) { loadLogo(density) }
+            Image(logo, null, Modifier.size(56.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text("Chess Friend", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Version ${AppInfo.version}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        Text("A chess tutor: play Stockfish or the human-like Maia, while Stockfish analyses every move and an AI coach explains it in plain words.", fontSize = 14.sp)
     }
-    Text("A chess tutor: play Stockfish or the human-like Maia, while Stockfish analyses every move and an AI coach explains it in plain words.", fontSize = 14.sp)
 
-    Section("Source code")
-    Text("Chess Friend is free software under the GNU General Public License v3 or later. You can use, study, share and change it; the full source is on GitHub.", fontSize = 13.sp)
-    Link(AppInfo.REPO_URL)
+    Group("Source code") {
+        Text("Chess Friend is free software under the GNU General Public License v3 or later. You can use, study, share and change it; the full source is on GitHub.", fontSize = 14.sp)
+        Link(AppInfo.REPO_URL)
+    }
 
-    Section("Built with")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Group("Built with") {
         credits.forEach { c ->
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(c.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        c.license, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 6.dp, vertical = 2.dp),
+                        c.license, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
-                Text(c.what, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Hint(c.what)
                 Link(c.url)
             }
         }
     }
 
-    Section("Licenses")
-    LicenseText("GNU General Public License v3") { AppInfo.gplText }
-    LicenseText("GNU Affero General Public License v3 (Maia-3)") { AppInfo.agplText }
-    LicenseText("MIT License (ONNX Runtime)") { AppInfo.onnxRuntimeLicense }
+    Group("Licenses") {
+        LicenseText("GNU General Public License v3") { AppInfo.gplText }
+        LicenseText("GNU Affero General Public License v3 (Maia-3)") { AppInfo.agplText }
+        LicenseText("MIT License (ONNX Runtime)") { AppInfo.onnxRuntimeLicense }
+    }
 }
 
 /** A license's name; a click opens its full text below it. */
@@ -131,15 +133,6 @@ private fun LicenseText(name: String, text: () -> String) {
         SelectionContainer {
             Text(text(), fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
         }
-    }
-}
-
-@Composable
-private fun Section(title: String) {
-    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        Text(title.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(4.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

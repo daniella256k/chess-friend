@@ -18,6 +18,12 @@ object Palette {
     val legalDot = Color(0x44000000)
     /** A step arrow with nowhere to go: greyed, yet still visible. */
     val stepDisabled = Color(0xFF7D736A)
+    /** Behind the king that shows your colour: a neutral grey both white and black stand out on. */
+    val sideTile = Color(0xFFB9B8B6)
+    val fish = Color(0xFF8CC4DC)
+    val fishTile = Color(0xFF24404D)
+    val maia = Color(0xFFC3A6F2)
+    val maiaTile = Color(0xFF3A2F50)
 
     fun forClass(c: MoveClass): Color = when (c) {
         MoveClass.BEST -> Color(0xFF7FB65A)

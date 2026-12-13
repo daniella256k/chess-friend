@@ -1,16 +1,28 @@
 package dev.chessfriend.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,8 +100,41 @@ fun OpponentPicker(value: Opponent, onChange: (Opponent) -> Unit) {
         for (opponent in Opponent.entries) RowButton(
             opponent.displayName, { onChange(opponent) },
             style = if (opponent == value) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
+            leading = { OpponentIcon(opponent, 20.dp) },
         )
     }
+}
+
+/** A thin track with a round thumb, in place of Material's thick bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SlimSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val state = remember(valueRange) { SliderState(value = value, trackRange = valueRange) }
+    // The caller owns the value; the state only mirrors it.
+    state.value = value
+    Slider(
+        state = state, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished,
+        thumb = { Box(Modifier.size(16.dp).background(if (enabled) scheme.primary else scheme.outline, CircleShape)) },
+        track = {
+            SliderDefaults.Track(
+                it, Modifier.height(4.dp), enabled = enabled,
+                colors = SliderDefaults.colors(
+                    inactiveTrackColor = scheme.surfaceContainerHighest,
+                    disabledActiveTrackColor = scheme.outline, disabledInactiveTrackColor = scheme.surfaceContainerHighest,
+                ),
+                drawStopIndicator = null, thumbTrackGapSize = 0.dp,
+            )
+        },
+    )
 }
 
 enum class RowButtonStyle { Outlined, Tonal, Text }
@@ -102,15 +147,15 @@ fun RowButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: RowButtonStyle = RowButtonStyle.Outlined,
-    /** Extra content after the label, given the row's current font size (e.g. an inline field). */
-    trailing: (@Composable (TextUnit) -> Unit)? = null,
+    /** An icon before the label. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val step = LocalStep.current
     val padding = PaddingValues(horizontal = step.padding, vertical = 8.dp)
     val mod = modifier.heightIn(min = 40.dp)
     val label: @Composable () -> Unit = {
+        leading?.let { it(); Spacer(Modifier.width(6.dp)) }
         Text(text, fontSize = step.font, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
-        trailing?.invoke(step.font)
     }
     when (style) {
         RowButtonStyle.Outlined -> OutlinedButton(
