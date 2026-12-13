@@ -37,6 +37,9 @@ expect fun loadResourceSvg(path: String, density: Density): Painter
 /** A clipboard entry holding plain text, for `LocalClipboard.current.setClipEntry`. */
 expect fun plainTextClip(text: String): ClipEntry
 
+/** The plain text in a clipboard entry, or null when it holds none. */
+expect fun ClipEntry.plainText(): String?
+
 /** Calls [onBack] for the system back gesture while [enabled]; desktop has none. */
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean = true, onBack: () -> Unit)

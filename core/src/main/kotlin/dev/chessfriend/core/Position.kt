@@ -63,6 +63,28 @@ class Position(val fen: String = START_FEN) {
     fun san(move: UciMove): String = sanLine(listOf(move)).first()
 
     /**
+     * The legal move [san] stands for, or null when there is none or it could
+     * be several. Forgiving about style: `0-0`, `e8Q`, `Ng1f3` and `e2-e4` are
+     * fine too, and check marks and `!?` are ignored.
+     */
+    fun parseSan(san: String): UciMove? {
+        val text = san.trimEnd(*SAN_SUFFIXES)
+        if (CASTLING.matches(text)) {
+            val toFile = if (text.length == 3) 6 else 2
+            return legalMoves().singleOrNull { it.from.file == 4 && it.to.file == toFile && pieceAt(it.from)?.type == PieceType.KING }
+        }
+        val (piece, file, rank, to, promotion) = SAN.matchEntire(text)?.destructured ?: return null
+        val type = PieceType.entries.first { it.letter == (piece.firstOrNull() ?: 'P') }
+        val target = Square.parse(to)
+        return legalMoves().singleOrNull {
+            it.to == target && it.promotion?.letter == promotion.firstOrNull() &&
+                (file.isEmpty() || it.from.file == file[0] - 'a') &&
+                (rank.isEmpty() || it.from.rank == rank[0] - '1') &&
+                pieceAt(it.from)?.type == type
+        }
+    }
+
+    /**
      * Converts a line of UCI moves (an engine PV) to SAN, stopping at the
      * first move that is not legal, so a truncated or garbled PV never throws.
      */
@@ -145,6 +167,15 @@ class Position(val fen: String = START_FEN) {
             .entries.sortedWith(compareBy({ order(it.value.type) }, { it.key.file }, { it.key.rank }))
             .joinToString(", ") { (sq, p) -> (if (p.type == PieceType.PAWN) "" else p.type.letter.toString()) + sq.name }
         "${color.displayName}: $own"
+    }
+
+    companion object {
+        private val SAN_SUFFIXES = charArrayOf('+', '#', '!', '?')
+        private val CASTLING = Regex("[O0]-[O0](-[O0])?")
+        private val SAN = Regex("([KQRBN]?)([a-h]?)([1-8]?)[x:-]?([a-h][1-8])=?([QRBN]?)")
+
+        /** Whether [text] is written like a move, legal or not. */
+        fun looksLikeSan(text: String): Boolean = text.trimEnd(*SAN_SUFFIXES).let { CASTLING.matches(it) || SAN.matches(it) }
     }
 
     override fun equals(other: Any?): Boolean = other is Position && other.fen == fen

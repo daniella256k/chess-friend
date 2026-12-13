@@ -99,8 +99,8 @@ data class MoveRecord(
     val piece: Piece,
     val captured: Piece?,
 ) {
-    /** Full move number as written in PGN (1. e4 e5 2. Nf3 ...). */
-    val moveNumber: Int get() = ply / 2 + 1
+    /** Full move number as written in PGN (1. e4 e5 2. Nf3 ...), counted from the start position's own. */
+    val moveNumber: Int get() = fenBefore.split(' ').getOrNull(5)?.toIntOrNull() ?: (ply / 2 + 1)
 
     /** `14. Bxf7+` or `14... Kxf7`. */
     val numberedSan: String get() = if (color == Color.WHITE) "$moveNumber. $san" else "$moveNumber... $san"

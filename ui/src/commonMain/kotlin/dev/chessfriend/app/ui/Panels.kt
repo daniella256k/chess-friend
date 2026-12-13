@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,23 +76,22 @@ fun EvalBar(insight: PositionInsight?, flipped: Boolean, modifier: Modifier = Mo
 
 @Composable
 fun MoveList(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, modifier: Modifier = Modifier) {
-    val rows = moves.chunked(2).let { chunks ->
-        // A game starting with Black to move would need a "..." first cell; we always start from the initial position.
-        chunks
-    }
+    val rows = remember(moves) { moves.groupBy { it.moveNumber }.toList() }
     val listState = rememberLazyListState()
     LaunchedEffect(rows.size) { if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex) }
     LazyColumn(modifier, state = listState) {
-        itemsIndexed(rows) { index, pair ->
+        itemsIndexed(rows) { index, (number, pair) ->
             Row(
                 Modifier.fillMaxWidth()
                     .background(if (index % 2 == 0) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${index + 1}.", Modifier.width(34.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text("$number.", Modifier.width(34.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                // A pasted game can start with Black to move.
+                if (pair.first().color == Color.BLACK) Text("...", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 pair.forEach { m -> MoveCell(m, classes[m.ply], Modifier.weight(1f)) }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (pair.last().color == Color.WHITE) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -191,7 +191,7 @@ fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: Po
         Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
             if (moves.isEmpty()) Text("No moves yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             moves.forEach { m ->
-                if (m.color == Color.WHITE) Text("${m.moveNumber}. ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (m.color == Color.WHITE || m.ply == 0) Text(if (m.color == Color.WHITE) "${m.moveNumber}. " else "${m.moveNumber}... ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(m.san, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                 classes[m.ply]?.takeIf { it.symbol.isNotEmpty() }?.let { c ->
                     Text(c.symbol, color = Palette.forClass(c), fontWeight = FontWeight.Bold, fontSize = 13.sp)

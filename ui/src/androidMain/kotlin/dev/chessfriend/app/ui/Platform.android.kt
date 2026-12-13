@@ -41,6 +41,8 @@ actual fun loadResourceSvg(path: String, density: Density): Painter {
 
 actual fun plainTextClip(text: String): ClipEntry = ClipEntry(ClipData.newPlainText("chess-friend", text))
 
+actual fun ClipEntry.plainText(): String? = clipData.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 

@@ -1,6 +1,7 @@
 package dev.chessfriend.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +77,7 @@ fun App(
     phoneCoachOpen: Boolean = false,
 ) {
     var settingsOpen by remember { mutableStateOf(false) }
+    var pasteOpen by remember { mutableStateOf(false) }
     // Engine lines start hidden so the top move isn't always in view; one toggle for both layouts.
     var engineShown by remember { mutableStateOf(false) }
     val toggleEngine = { engineShown = !engineShown }
@@ -99,12 +103,14 @@ fun App(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (usePhoneLayout(maxWidth, maxHeight)) {
                     // Phones: settings and promotion stay inside the app instead of opening windows.
-                    PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, coachOpenAtStart = phoneCoachOpen)
+                    PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true }, coachOpenAtStart = phoneCoachOpen)
                     if (settingsOpen) SettingsPage(controller, onClose = { settingsOpen = false })
                     PlatformBackHandler(enabled = settingsOpen) { settingsOpen = false }
+                    if (pasteOpen) PastePgnOverlay(controller, onClose = { pasteOpen = false })
                     controller.pendingPromotion?.let { PromotionOverlay(controller.board.sideToMove, controller::choosePromotion) }
                 } else {
-                    WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true })
+                    WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true })
+                    if (pasteOpen) PastePgnDialog(controller, onClose = { pasteOpen = false })
                     if (settingsOpen) SettingsWindow(controller, onClose = { settingsOpen = false })
                     controller.pendingPromotion?.let { PromotionDialog(controller.board.sideToMove, controller::choosePromotion) }
                 }
@@ -115,7 +121,7 @@ fun App(
 
 /** Desktop and tablets: board, moves (when there's room) and coach side by side. */
 @Composable
-private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEngine: () -> Unit, onOpenSettings: () -> Unit) {
+private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEngine: () -> Unit, onOpenSettings: () -> Unit, onPastePgn: () -> Unit) {
     // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
     // the coach keeps a usable width, the moves column drops out first, the board takes the rest.
     BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
@@ -124,7 +130,7 @@ private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEn
         val sideWidth = 210.dp
         val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, modifier = Modifier.weight(1f).fillMaxHeight())
+            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight())
             if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight())
             CoachPanel(controller, onOpenSettings = onOpenSettings, modifier = Modifier.width(coachWidth).fillMaxHeight())
         }
@@ -135,7 +141,7 @@ private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEn
 private val LocalEditingBounds = staticCompositionLocalOf<MutableState<Rect?>> { mutableStateOf(null) }
 
 @Composable
-private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
+private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, onPastePgn: () -> Unit, modifier: Modifier) {
     val board = controller.board
     val settings = controller.settings
     Column(modifier) {
@@ -181,7 +187,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
             MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, controller.board.opening, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(12.dp))
-        GameControls(controller)
+        GameControls(controller, onPastePgn)
     }
 }
 
@@ -205,14 +211,24 @@ private fun StatusLine(controller: AppController, modifier: Modifier) {
 }
 
 @Composable
-private fun GameControls(controller: AppController) {
+private fun GameControls(controller: AppController, onPastePgn: () -> Unit) {
     val play = controller.settings.play
     val hasMoves = controller.board.moves.isNotEmpty()
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     ShrinkRow(Modifier.fillMaxWidth()) {
         RowButton("Undo", controller::undo, enabled = hasMoves)
-        RowButton("Copy PGN", { scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } }, enabled = hasMoves)
+        Box {
+            var menu by remember { mutableStateOf(false) }
+            RowButton("PGN \u25BE", { menu = true })
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Copy PGN") }, enabled = hasMoves,
+                    onClick = { menu = false; scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } },
+                )
+                DropdownMenuItem(text = { Text("Paste PGN") }, onClick = { menu = false; onPastePgn() })
+            }
+        }
         // Play-mode toggles: filled when on, outlined when off.
         RowButton(
             if (play.vsEngine) "Vs Stockfish" else "Free Play",

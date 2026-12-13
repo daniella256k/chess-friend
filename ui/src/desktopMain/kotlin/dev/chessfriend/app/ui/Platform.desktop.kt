@@ -48,6 +48,11 @@ actual fun loadResourceSvg(path: String, density: Density): Painter {
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun plainTextClip(text: String): ClipEntry = ClipEntry(java.awt.datatransfer.StringSelection(text))
 
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun ClipEntry.plainText(): String? = runCatching {
+    (nativeClipEntry as? java.awt.datatransfer.Transferable)?.getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+}.getOrNull()
+
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {}
 

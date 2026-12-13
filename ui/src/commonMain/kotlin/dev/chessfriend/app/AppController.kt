@@ -170,6 +170,7 @@ class AppController(
     private var coachJob: Job? = null
     private var opponentJob: Deferred<MoveRecord?>? = null
     private var evalJob: Job? = null
+    private var gameAnalysis: Job? = null
 
     init {
         prompts.ensureDefaults()
@@ -215,13 +216,32 @@ class AppController(
     }
 
     fun newGame() {
+        replaceGame(Game())
+        maybeEngineMove()
+    }
+
+    /**
+     * Replaces the game on the board with [loaded] (from a pasted PGN) and
+     * carries on from its last position, with the player as [playAs]. Its
+     * moves count as reviewed: the live coach starts with the next one.
+     */
+    fun loadGame(loaded: Game, playAs: Color) {
+        replaceGame(loaded)
+        // A changed colour also gets Stockfish moving, if it's now its turn.
+        if (settings.play.playerColor != playAs) saveSettings(settings.copy(play = settings.play.copy(playerColor = playAs)))
+        else maybeEngineMove()
+    }
+
+    private fun replaceGame(new: Game) {
         stopCoach()
         cancelGameJobs()
+        pendingReview?.cancel()
+        pendingPromotion = null
         gameGeneration++
-        game = Game()
+        game = new
         moveInsights.invalidate()
         moveClasses = emptyMap()
-        reviewedPlies = 0
+        reviewedPlies = game.moves.size
         session.clear()
         coachEntries.clear()
         scope.launch {
@@ -231,7 +251,7 @@ class AppController(
             }
         }
         refresh()
-        maybeEngineMove()
+        analyseGame()
     }
 
     fun undo() {
@@ -372,10 +392,10 @@ class AppController(
     }
 
     /** Classifies [record] (cheap: positions are cached) and refreshes the current eval. */
-    private fun analyse(record: MoveRecord) {
+    private fun analyse(record: MoveRecord): Job {
         val generation = gameGeneration
         val analysisGeneration = moveInsights.generation
-        scope.launch {
+        return scope.launch {
             try {
                 val insight = insightFor(record)
                 // An invalidation since we started means this came from the old analyzer or settings.
@@ -390,6 +410,19 @@ class AppController(
         }
     }
 
+    /**
+     * Classifies every move, latest first and one at a time, so that in a long
+     * game a new move's analysis doesn't queue behind all the old ones.
+     */
+    private fun analyseGame() {
+        gameAnalysis?.cancel()
+        val moves = game.moves.toList()
+        gameAnalysis = scope.launch {
+            // A move taken back meanwhile needs no mark.
+            for (record in moves.asReversed()) if (game.moves.getOrNull(record.ply) === record) analyse(record).join()
+        }
+    }
+
     private suspend fun insightFor(record: MoveRecord): MoveInsight = moveInsights.get(record) { analyzer.move(it) }
 
     /**
@@ -401,8 +434,8 @@ class AppController(
         moveInsights.invalidate()
         moveClasses = emptyMap()
         currentInsight = null
-        game.moves.forEach { analyse(it) }
         refreshEval()
+        analyseGame()
     }
 
     private fun refreshEval() {

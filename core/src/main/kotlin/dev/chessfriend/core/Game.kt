@@ -29,9 +29,12 @@ class Game(val startFen: String = START_FEN) {
             return if (board.isRepetition(3)) GameStatus.Draw("threefold repetition") else GameStatus.Ongoing
         }
 
-    /** Plays a move if it is legal; returns its record, or null when illegal or the game is over. */
+    /**
+     * Plays a move if it is legal; returns its record, or null when illegal.
+     * Draws don't stop it: real games often go on past a repetition nobody
+     * claimed. Callers check [status] before letting anyone move.
+     */
     fun play(move: UciMove): MoveRecord? {
-        if (status.isOver) return null
         val side = board.sideToMove
         val cm = move.toC(side)
         if (!board.legalMoves().contains(cm)) return null
@@ -61,11 +64,7 @@ class Game(val startFen: String = START_FEN) {
     fun play(uci: String): MoveRecord? = runCatching { UciMove.parse(uci) }.getOrNull()?.let { play(it) }
 
     /** Plays a move given in SAN (`Nf3`, `exd5`, `O-O`). */
-    fun playSan(san: String): MoveRecord? {
-        val pos = position
-        val move = pos.legalMoves().firstOrNull { pos.san(it).trimEnd('+', '#') == san.trimEnd('+', '#', '!', '?') }
-        return move?.let { play(it) }
-    }
+    fun playSan(san: String): MoveRecord? = position.parseSan(san)?.let { play(it) }
 
     fun undo(): MoveRecord? {
         val last = _moves.removeLastOrNull() ?: return null

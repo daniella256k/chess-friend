@@ -98,6 +98,7 @@ fun PhoneApp(
     engineShown: Boolean,
     onToggleEngine: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPastePgn: () -> Unit,
     coachOpenAtStart: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
@@ -118,6 +119,7 @@ fun PhoneApp(
                     slots = slots,
                     onOpenOptions = { optionsOpen = true },
                     onOpenSettings = onOpenSettings,
+                    onPastePgn = onPastePgn,
                 )
             }
             if (p > 0f) {
@@ -144,6 +146,7 @@ private fun PlayScreen(
     slots: BoardSlots,
     onOpenOptions: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPastePgn: () -> Unit,
 ) {
     val onOpenCoach = sheet::open
     val board = controller.board
@@ -180,7 +183,7 @@ private fun PlayScreen(
             QuestionInput(onSend = { controller.ask(it); onOpenCoach() })
         }
         Spacer(Modifier.height(6.dp))
-        BottomBar(controller, onOpenCoach)
+        BottomBar(controller, onOpenCoach, onPastePgn)
     }
 }
 
@@ -450,7 +453,7 @@ internal fun Modifier.swipe(onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = 
 }
 
 @Composable
-private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit) {
+private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPastePgn: () -> Unit) {
     val hasMoves = controller.board.moves.isNotEmpty()
     var menu by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
@@ -470,6 +473,7 @@ private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit) {
                     text = { Text("Copy PGN") }, enabled = hasMoves,
                     onClick = { menu = false; scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } },
                 )
+                DropdownMenuItem(text = { Text("Paste PGN") }, onClick = { menu = false; onPastePgn() })
                 DropdownMenuItem(
                     text = { Text("Assess position") }, enabled = !controller.coachBusy,
                     onClick = { menu = false; controller.reviewPosition(); onOpenCoach() },
