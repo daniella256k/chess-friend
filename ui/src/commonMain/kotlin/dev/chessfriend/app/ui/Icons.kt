@@ -12,7 +12,6 @@ import androidx.compose.ui.unit.dp
 object AppIcons {
     val Undo = line("Undo", "M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2")
     val Review = line("Review", "M11 5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M20 20l-4.5-4.5")
-    val Swap = line("Swap side", "M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4")
     val New = line("New game", "M12 5v14M5 12h14")
     val More = line("More", "M5 12h.01M12 12h.01M19 12h.01", width = 3.2f)
     val Settings = line("Settings", gearPath())
@@ -23,6 +22,7 @@ object AppIcons {
     val Stop = line("Stop", "M8.5 8.5h7v7h-7Z", width = 7f)
     val SwapAcross = line("Switch sides", "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4")
     val Document = line("PGN", "M7 3h7l4 4v14H7ZM14 3v4h4M10 12h5M10 16h5")
+    val Paste = line("Paste", "M9 5H6v16h12V5h-3M9 3h6v4H9ZM12 10v7M9 14l3 3 3-3")
     val Assess = line("Assess", "M4 18a8 8 0 1 1 16 0M12 18l4-6")
     val Clear = line("Clear chat", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
     val Down = line("Open", "m7 10 5 5 5-5")

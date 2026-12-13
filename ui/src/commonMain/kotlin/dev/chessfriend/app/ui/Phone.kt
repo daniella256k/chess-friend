@@ -29,11 +29,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +71,7 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
 import dev.chessfriend.app.EntryKind
 import dev.chessfriend.analysis.PositionInsight
+import dev.chessfriend.config.PlaySettings
 import dev.chessfriend.core.Color
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -155,7 +156,7 @@ private fun PlayScreen(
         // The board gets what's left after the bars, the move strip and a usable coach card.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val besideBoard = (if (showEval) 20.dp else 0.dp) + 48.dp + 98.dp
-            val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - 110.dp).coerceAtLeast(160.dp)
+            val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - 122.dp).coerceAtLeast(160.dp)
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (showEval) {
@@ -186,24 +187,38 @@ private fun PlayScreen(
 @Composable
 private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenSettings: () -> Unit) {
     val play = controller.settings.play
-    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)) {
-        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            // The badge only gets what the buttons leave, so a long state can't push them off the screen.
-            Box(Modifier.weight(1f).padding(end = 4.dp)) {
-                TurnBadge(turnStateOf(controller), Modifier.height(32.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)) {
+        // On the smallest phones the arrow makes way for the badge's text.
+        val showArrow = maxWidth >= 370.dp
+        Column {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The badge only gets what the buttons leave, so a long state can't push them off the screen.
+                Box(Modifier.weight(1f).padding(end = 4.dp)) {
+                    TurnBadge(turnStateOf(controller), Modifier.height(32.dp))
+                }
+                OpponentPill(play, showArrow, onOpenOptions)
+                IconButton(onOpenSettings, Modifier.size(48.dp)) { Icon(AppIcons.Settings, "Settings") }
             }
-            // The game mode, as on desktop's play buttons: filled against the computer, outlined in free play.
-            val label = if (play.vsEngine) "Vs ${play.opponent.displayName} · ${play.elo}" else play.opponent.displayName
-            if (play.vsEngine) {
-                FilledTonalButton(onOpenOptions, shape = ButtonShape) { Text(label, maxLines = 1, fontSize = 13.sp) }
-            } else {
-                OutlinedButton(onOpenOptions, shape = ButtonShape) { Text(label, maxLines = 1, fontSize = 13.sp) }
+            controller.engineProblem?.let {
+                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onOpenSettings, Modifier.size(48.dp)) { Icon(AppIcons.Settings, "Settings") }
         }
-        controller.engineProblem?.let {
-            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    }
+}
+
+/** Who you play against, as in the desktop's game bar; a tap opens the Game panel. */
+@Composable
+private fun OpponentPill(play: PlaySettings, showArrow: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(40.dp).clip(ButtonShape).background(scheme.surfaceContainer).border(1.dp, scheme.outlineVariant, ButtonShape)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OpponentIcon(play.opponent, 24.dp)
+        Text(play.opponent.displayName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (play.vsEngine) Text("${play.elo}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, maxLines = 1)
+        if (showArrow) Icon(AppIcons.Down, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
     }
 }
 
@@ -449,51 +464,79 @@ internal fun Modifier.swipe(onUp: (() -> Unit)? = null, onDown: (() -> Unit)? = 
 
 @Composable
 private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPastePgn: () -> Unit) {
-    val hasMoves = controller.board.moves.isNotEmpty()
-    var menu by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-    ) {
-        BarItem(AppIcons.Undo, "Undo", controller.canUndo, controller::undo)
-        BarItem(AppIcons.Review, "Review", controller.canReview && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
-        BarItem(AppIcons.Swap, "Swap side", true, controller::swapSide)
-        BarItem(AppIcons.New, "New game", true, controller::newGame)
-        Box {
-            BarItem(AppIcons.More, "More", true) { menu = true }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Copy PGN") }, enabled = hasMoves,
-                    onClick = { menu = false; scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) } },
-                )
-                DropdownMenuItem(text = { Text("Paste PGN") }, onClick = { menu = false; onPastePgn() })
-                DropdownMenuItem(
-                    text = { Text("Assess position") }, enabled = !controller.coachBusy,
-                    onClick = { menu = false; controller.reviewPosition(); onOpenCoach() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear chat") }, enabled = controller.coachEntries.isNotEmpty(),
-                    onClick = { menu = false; controller.clearChat() },
-                )
+    val side = controller.settings.play.playerColor
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().background(scheme.surfaceContainerLow)) {
+        HorizontalDivider(color = scheme.outlineVariant)
+        // Equal shares, so the row doesn't shift when the side's name changes.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+            val item = Modifier.weight(1f)
+            BarItem("Undo", controller::undo, item, enabled = controller.canUndo) { BarIcon(AppIcons.Undo) }
+            BarItem("Review", { controller.reviewLastMove(); onOpenCoach() }, item, enabled = controller.canReview && !controller.coachBusy) { BarIcon(AppIcons.Review) }
+            // Says which side you play; a tap switches to the other.
+            BarItem(side.displayName, controller::swapSide, item, action = "Switch to ${side.opposite.displayName}") {
+                SideTile(side, 24.dp)
+                Spacer(Modifier.width(4.dp))
+                Icon(AppIcons.SwapAcross, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
+            BarItem("New game", controller::newGame, item) {
+                Box(Modifier.size(38.dp, 24.dp).background(scheme.primaryContainer, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                    Icon(AppIcons.New, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
+                }
+            }
+            MoreItem(controller, onOpenCoach, onPastePgn, item)
         }
     }
 }
 
 @Composable
-private fun BarItem(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPastePgn: () -> Unit, modifier: Modifier) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    @Composable
+    fun Item(icon: ImageVector, text: String, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(text) }, enabled = enabled, onClick = { menu = false; onClick() },
+        leadingIcon = { Icon(icon, null, Modifier.size(19.dp)) },
+    )
+    Box(modifier) {
+        BarItem("More", { menu = true }, Modifier.fillMaxWidth()) { BarIcon(AppIcons.More) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            Item(AppIcons.Document, "Copy PGN", enabled = controller.board.moves.isNotEmpty()) {
+                scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) }
+            }
+            Item(AppIcons.Paste, "Paste PGN", onClick = onPastePgn)
+            Item(AppIcons.Assess, "Assess position", enabled = !controller.coachBusy) { controller.reviewPosition(); onOpenCoach() }
+            Item(AppIcons.Clear, "Clear chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
+        }
+        ClearChatPrompt(controller, clearing, onDone = { clearing = false })
+    }
+}
+
+@Composable
+private fun BarIcon(icon: ImageVector) = Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun BarItem(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    /** What a tap does, for screen readers, where the label doesn't say it. */
+    action: String? = null,
+    icon: @Composable () -> Unit,
+) {
     Column(
-        Modifier.widthIn(min = 64.dp).heightIn(min = 56.dp)
+        modifier.heightIn(min = 56.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClickLabel = action, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.38f)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) { icon() }
         Spacer(Modifier.height(3.dp))
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
@@ -512,7 +555,7 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Handle(Modifier.swipe(onDown = onClose))
                 Text("Game", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Opponent", fontSize = 16.sp)
+                SectionTitle("Opponent")
                 OpponentPicker(play.opponent) {
                     val s = controller.settings
                     controller.saveSettings(s.copy(play = s.play.copy(opponent = it)))
@@ -520,11 +563,14 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
                 // Moves in steps of 10 while dragging; saved when the drag ends.
                 var elo by remember(play.opponent, play.elo) { mutableFloatStateOf(play.elo.toFloat()) }
                 val range = play.opponent.eloRange
-                Text(
-                    "Opponent strength: ${(elo / 10).roundToInt() * 10} Elo",
-                    fontSize = 16.sp,
-                    color = if (play.vsEngine) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Row {
+                    Text("Strength (Elo)", Modifier.weight(1f), fontSize = 14.sp, color = if (play.vsEngine) MaterialTheme.colorScheme.onSurface else muted)
+                    Text(
+                        "${(elo / 10).roundToInt() * 10}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (play.vsEngine) MaterialTheme.colorScheme.primary else muted,
+                    )
+                }
                 SlimSlider(
                     value = elo,
                     onValueChange = { elo = it },
@@ -535,9 +581,15 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
                     valueRange = range.first.toFloat()..range.last.toFloat(),
                     enabled = play.vsEngine,
                 )
+                SectionTitle("Your side")
                 Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("You play ${if (play.playerColor == Color.WHITE) "White" else "Black"}", Modifier.weight(1f), fontSize = 16.sp)
-                    OutlinedButton(controller::swapSide, shape = ButtonShape) { Text("Swap side") }
+                    SideTile(play.playerColor, 28.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(play.playerColor.displayName, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    RowButton(
+                        "Switch to ${play.playerColor.opposite.displayName}", controller::swapSide,
+                        leading = { Icon(AppIcons.SwapAcross, null, Modifier.size(16.dp)) },
+                    )
                 }
                 Button(onClose, Modifier.align(Alignment.End).heightIn(min = 48.dp), shape = ButtonShape) { Text("Done") }
             }

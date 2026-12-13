@@ -195,21 +195,26 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
     }
 }
 
-/** Clears the chat after asking, as it can't be undone. */
 @Composable
 private fun ClearChatButton(controller: AppController) {
     var asking by remember { mutableStateOf(false) }
     Box {
         BarButton(AppIcons.Clear, "Clear chat", { asking = true }, enabled = controller.coachEntries.isNotEmpty(), iconSize = 19.dp)
-        DropdownMenu(expanded = asking, onDismissRequest = { asking = false }) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                Text("Clear the chat?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("This can't be undone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RowButton("Cancel", { asking = false }, style = RowButtonStyle.Text)
-                    RowButton("Clear", { asking = false; controller.clearChat() }, style = RowButtonStyle.Tonal)
-                }
+        ClearChatPrompt(controller, asking, onDone = { asking = false })
+    }
+}
+
+/** Asks before clearing the chat, as it can't be undone. */
+@Composable
+internal fun ClearChatPrompt(controller: AppController, open: Boolean, onDone: () -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDone) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+            Text("Clear the chat?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("This can't be undone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RowButton("Cancel", onDone, style = RowButtonStyle.Text)
+                RowButton("Clear", { onDone(); controller.clearChat() }, style = RowButtonStyle.Tonal)
             }
         }
     }

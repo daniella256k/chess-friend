@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.Color as Paint
 
 private val barShape = RoundedCornerShape(12.dp)
 private val itemShape = RoundedCornerShape(8.dp)
-private val tileShape = RoundedCornerShape(6.dp)
 
 /**
  * The wide layout's bar under the board: who's playing on the left, what you
@@ -97,16 +96,22 @@ internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
 private fun SideButton(controller: AppController) {
     val play = controller.settings.play
     val side = play.playerColor
-    val pieces = rememberPieceSet()
     val tip = if (play.vsEngine) "Switch to ${side.opposite.displayName}" else "View from ${side.opposite.displayName}'s side"
     Tip(tip) {
         BarItem(controller::swapSide) {
-            Box(Modifier.size(28.dp).background(Palette.sideTile, tileShape), contentAlignment = Alignment.Center) {
-                Image(pieces.getValue(if (side == Color.WHITE) "wK" else "bK"), null, Modifier.size(25.dp))
-            }
+            SideTile(side, 28.dp)
             Text(side.displayName, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Icon(AppIcons.SwapAcross, tip, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** A colour's king on a grey square: the mark for the side you play. */
+@Composable
+internal fun SideTile(side: Color, size: Dp, modifier: Modifier = Modifier) {
+    val pieces = rememberPieceSet()
+    Box(modifier.size(size).background(Palette.sideTile, RoundedCornerShape(size * 0.22f)), contentAlignment = Alignment.Center) {
+        Image(pieces.getValue(if (side == Color.WHITE) "wK" else "bK"), null, Modifier.size(size * 0.9f))
     }
 }
 
