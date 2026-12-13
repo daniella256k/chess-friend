@@ -123,7 +123,7 @@ fun PastePgnForm(
         }
     }
 
-    // Against Stockfish, start on the side to move: otherwise it would reply the moment the game loads.
+    // Against the computer, start on the side to move: otherwise it would reply the moment the game loads.
     val playOn = play.vsEngine && preview?.game?.status?.isOver != true
     val side = picked ?: preview?.game?.sideToMove?.takeIf { playOn } ?: play.playerColor
 

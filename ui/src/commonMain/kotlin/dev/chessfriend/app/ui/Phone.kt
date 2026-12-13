@@ -36,10 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,7 +72,6 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
 import dev.chessfriend.app.EntryKind
 import dev.chessfriend.analysis.PositionInsight
-import dev.chessfriend.config.PlaySettings
 import dev.chessfriend.core.Color
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -195,10 +192,10 @@ private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenS
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             // The badge only gets what the buttons leave, so a long state can't push them off the screen.
             Box(Modifier.weight(1f).padding(end = 4.dp)) {
-                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san), Modifier.height(32.dp))
+                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san), Modifier.height(32.dp))
             }
-            // The game mode, as on desktop's play buttons: filled against the engine, outlined in free play.
-            val label = if (play.vsEngine) "Vs Stockfish · ${play.engineElo}" else "Free play"
+            // The game mode, as on desktop's play buttons: filled against the computer, outlined in free play.
+            val label = if (play.vsEngine) "Vs ${play.opponent.displayName} · ${play.elo}" else play.opponent.displayName
             if (play.vsEngine) {
                 FilledTonalButton(onOpenOptions, shape = ButtonShape) { Text(label, maxLines = 1, fontSize = 13.sp) }
             } else {
@@ -206,8 +203,8 @@ private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenS
             }
             IconButton(onOpenSettings, Modifier.size(48.dp)) { Icon(AppIcons.Settings, "Settings") }
         }
-        (controller.engineStatus as? EngineStatus.Missing)?.let {
-            Text(it.message, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        controller.engineProblem?.let {
+            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -326,7 +323,7 @@ private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: Boa
             Spacer(Modifier.size(132.dp).onGloballyPositioned { slots.coach = it.boundsInRoot() })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.graphicsLayer { alpha = progress() }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san), Modifier.height(32.dp))
+                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san), Modifier.height(32.dp))
                 val insight = controller.currentInsight
                 insight?.lines?.firstOrNull()?.let {
                     Text("${it.eval.display()} · depth ${insight.depth}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -517,17 +514,14 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Handle(Modifier.swipe(onDown = onClose))
                 Text("Game", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Play against Stockfish", Modifier.weight(1f), fontSize = 16.sp)
-                    Switch(play.vsEngine, onCheckedChange = { on ->
-                        val s = controller.settings
-                        controller.saveSettings(s.copy(play = s.play.copy(vsEngine = on)))
-                    })
+                Text("Opponent", fontSize = 16.sp)
+                OpponentPicker(play.opponent) {
+                    val s = controller.settings
+                    controller.saveSettings(s.copy(play = s.play.copy(opponent = it)))
                 }
                 // Moves in steps of 10 while dragging; saved when the drag ends.
-                var elo by remember { mutableFloatStateOf(play.engineElo.toFloat()) }
-                LaunchedEffect(play.engineElo) { elo = play.engineElo.toFloat() }
-                val range = PlaySettings.ELO_RANGE
+                var elo by remember(play.opponent, play.elo) { mutableFloatStateOf(play.elo.toFloat()) }
+                val range = play.opponent.eloRange
                 Text(
                     "Opponent strength: ${(elo / 10).roundToInt() * 10} Elo",
                     fontSize = 16.sp,
@@ -538,8 +532,7 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
                     onValueChange = { elo = it },
                     onValueChangeFinished = {
                         val s = controller.settings
-                        val v = ((elo / 10).roundToInt() * 10).coerceIn(range)
-                        controller.saveSettings(s.copy(play = s.play.copy(engineElo = v)))
+                        controller.saveSettings(s.copy(play = s.play.withElo((elo / 10).roundToInt() * 10)))
                     },
                     valueRange = range.first.toFloat()..range.last.toFloat(),
                     enabled = play.vsEngine,

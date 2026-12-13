@@ -33,7 +33,7 @@ data class BriefInput(
     val reviewedMove: MoveInsight? = null,
     /** Insight on the opponent's reply to the reviewed move, if it has been played. */
     val reply: MoveInsight? = null,
-    /** Who the opponent is, e.g. "Stockfish limited to about 1500 Elo". Null in free play. */
+    /** Who the opponent is and how it plays, completing "The opponent is ...". Null in free play. */
     val opponent: String? = null,
     /**
      * Every move since the coach's last review, oldest first, both sides.
@@ -70,7 +70,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         appendLine()
 
         input.opponent?.let {
-            appendLine("The opponent is $it, so it can make weaker moves on purpose.")
+            appendLine("The opponent is $it.")
             appendLine()
         }
 

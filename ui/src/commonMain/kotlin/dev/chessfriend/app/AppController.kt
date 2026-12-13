@@ -16,8 +16,10 @@ import dev.chessfriend.coach.BriefSettings
 import dev.chessfriend.coach.CoachSession
 import dev.chessfriend.coach.CoachSettings
 import dev.chessfriend.config.AppPaths
-import dev.chessfriend.config.EngineSettings
 import dev.chessfriend.config.AppSettings
+import dev.chessfriend.config.EngineSettings
+import dev.chessfriend.config.Opponent
+import dev.chessfriend.config.PlaySettings
 import dev.chessfriend.config.PromptLibrary
 import dev.chessfriend.config.SettingsStore
 import dev.chessfriend.core.Color
@@ -27,6 +29,7 @@ import dev.chessfriend.core.MoveRecord
 import dev.chessfriend.core.OpeningMatch
 import dev.chessfriend.core.Openings
 import dev.chessfriend.core.PieceType
+import dev.chessfriend.core.Position
 import dev.chessfriend.core.Square
 import dev.chessfriend.app.ui.MoveSound
 import dev.chessfriend.core.UciMove
@@ -35,6 +38,7 @@ import dev.chessfriend.engine.EngineOptions
 import dev.chessfriend.engine.SearchLimits
 import dev.chessfriend.engine.Strength
 import dev.chessfriend.engine.UciEngine
+import dev.chessfriend.maia.MaiaPlayer
 import dev.chessfriend.llm.GenerationOptions
 import dev.chessfriend.llm.LlmEvent
 import dev.chessfriend.llm.LlmProvider
@@ -134,6 +138,19 @@ class AppController(
 
     var engineStatus by mutableStateOf<EngineStatus>(EngineStatus.Starting)
         private set
+    /** Whether Maia can play. It's loaded when first chosen as the opponent. */
+    private var maiaStatus by mutableStateOf<EngineStatus>(EngineStatus.Starting)
+    /** What stops the analysis engine or the chosen opponent from working, in words for the user. */
+    val engineProblem: String?
+        get() = listOfNotNull(engineStatus, maiaStatus.takeIf { settings.play.opponent == Opponent.MAIA })
+            .filterIsInstance<EngineStatus.Missing>().firstOrNull()?.message
+    /** True when the chosen opponent can make its moves; until then the player may move both sides. */
+    private val opponentReady: Boolean
+        get() = when (settings.play.opponent) {
+            Opponent.STOCKFISH -> engineStatus is EngineStatus.Ready
+            Opponent.MAIA -> maiaStatus is EngineStatus.Ready
+            Opponent.FREE_PLAY -> false
+        }
     var engineThinking by mutableStateOf(false)
         private set
     /** Insight for the position on the board (eval bar, engine lines). */
@@ -160,7 +177,10 @@ class AppController(
     private var pendingReview: Job? = null
 
     private var analysisEngine: UciEngine? = null
+    /** Stockfish as the opponent: a second process, so its moves never wait for the analysis. */
     private var opponentEngine: UciEngine? = null
+    private var maia: MaiaPlayer? = null
+    private var maiaLoading: Job? = null
     private var analyzer = Analyzer(null)
     private val briefBuilder = BriefBuilder()
     private val moveInsights = MoveInsightCache()
@@ -186,6 +206,7 @@ class AppController(
         scope.launch(Dispatchers.IO) { Openings.preload() }
         scope.launch(Dispatchers.IO) { MoveSound.prepare() }
         startEngines()
+        if (settings.play.opponent == Opponent.MAIA) loadMaia()
     }
 
     // game actions
@@ -197,7 +218,7 @@ class AppController(
     /** True while the board takes the human's moves: not during the engine's turn. The coach never locks it. */
     val humanToMove: Boolean
         get() = !board.status.isOver && !engineThinking &&
-            (!settings.play.vsEngine || board.sideToMove == settings.play.playerColor || engineStatus !is EngineStatus.Ready)
+            (!settings.play.vsEngine || board.sideToMove == settings.play.playerColor || !opponentReady)
 
     fun onUserMove(from: Square, to: Square) {
         if (!humanToMove) return
@@ -227,7 +248,7 @@ class AppController(
      */
     fun loadGame(loaded: Game, playAs: Color) {
         replaceGame(loaded)
-        // A changed colour also gets Stockfish moving, if it's now its turn.
+        // A changed colour also gets the opponent moving, if it's now its turn.
         if (settings.play.playerColor != playAs) saveSettings(settings.copy(play = settings.play.copy(playerColor = playAs)))
         else maybeEngineMove()
     }
@@ -273,7 +294,7 @@ class AppController(
 
     /**
      * Swaps the player's colour and keeps the game going: the board turns to
-     * face the new colour, and Stockfish takes over the other side (moving at
+     * face the new colour, and the opponent takes over the other side (moving at
      * once if it's now its turn). New Game then starts with this colour.
      */
     fun swapSide() {
@@ -283,13 +304,14 @@ class AppController(
 
     /** The game so far as PGN, for the clipboard. */
     fun pgn(): String {
-        val white = if (settings.play.vsEngine && settings.play.playerColor == Color.BLACK) "Stockfish" else "Player"
-        val black = if (settings.play.vsEngine && settings.play.playerColor == Color.WHITE) "Stockfish" else "Player"
+        val play = settings.play
+        val white = if (play.vsEngine && play.playerColor == Color.BLACK) play.opponent.displayName else "Player"
+        val black = if (play.vsEngine && play.playerColor == Color.WHITE) play.opponent.displayName else "Player"
         return game.pgn(white, black)
     }
 
     /**
-     * One turn: the human's move, then (against the engine) Stockfish's reply.
+     * One turn: the human's move, then (against the computer) the opponent's reply.
      * The board never waits for the coach: a move interrupts a live review in
      * progress and restarts the wait before the next one, which then covers
      * every move since the last finished review.
@@ -356,21 +378,21 @@ class AppController(
         moves.mapIndexed { i, m -> if (m.color == Color.WHITE || i == 0) m.numberedSan else m.san }.joinToString(" ")
 
     /**
-     * Starts the engine's move when it's the engine's turn. The returned
+     * Starts the opponent's move when it's the opponent's turn. The returned
      * Deferred lives in the controller's scope, not the coach's, so stopping
-     * the coach never stops Stockfish from replying.
+     * the coach never stops the opponent from replying.
      */
     private fun maybeEngineMove(): Deferred<MoveRecord?>? {
         val play = settings.play
         if (!play.vsEngine || game.status.isOver || game.sideToMove == play.playerColor) return null
-        val engine = opponentEngine ?: return null
+        val chooseMove = opponentMove(play) ?: return null
         val generation = gameGeneration
         opponentJob?.cancel()
         engineThinking = true
         return scope.async {
             try {
                 val started = System.currentTimeMillis()
-                val move = engine.bestMove(game.position.fen, SearchLimits(depth = null, movetimeMs = play.engineMovetimeMs), Strength(play.engineElo))
+                val move = chooseMove(game.position)
                 // A tiny pause so the reply doesn't feel instantaneous.
                 delay((350 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
                 if (generation != gameGeneration || move == null) return@async null
@@ -382,13 +404,27 @@ class AppController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                engineStatus = EngineStatus.Missing("Opponent engine failed: ${e.message}")
+                if (play.opponent == Opponent.MAIA) {
+                    maiaStatus = EngineStatus.Missing("Maia failed: ${e.message}")
+                    // Dropped, so that choosing it again starts afresh.
+                    maia?.close()
+                    maia = null
+                } else engineStatus = EngineStatus.Missing("Opponent engine failed: ${e.message}")
                 null
             } finally {
                 // A cancelled reply finishing late must not clear the flag for the one that replaced it.
                 if (opponentJob === coroutineContext[Job]) engineThinking = false
             }
         }.also { opponentJob = it }
+    }
+
+    /** How the chosen opponent picks its move; null in free play, or when it isn't running. */
+    private fun opponentMove(play: PlaySettings): (suspend (Position) -> UciMove?)? = when (play.opponent) {
+        Opponent.STOCKFISH -> opponentEngine?.let { engine ->
+            { engine.bestMove(it.fen, SearchLimits(depth = null, movetimeMs = play.engineMovetimeMs), Strength(play.engineElo)) }
+        }
+        Opponent.MAIA -> maia?.let { maia -> { maia.chooseMove(it, play.maiaElo) } }
+        Opponent.FREE_PLAY -> null
     }
 
     /** Classifies [record] (cheap: positions are cached) and refreshes the current eval. */
@@ -545,7 +581,7 @@ class AppController(
     /** Reviews [record] together with the opponent's reply, which [awaitReply] supplies (it may still be on its way). */
     private fun startMoveReview(record: MoveRecord, onDone: () -> Unit, awaitReply: suspend () -> MoveRecord?): Job =
         launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}", coversPlies = record.ply + 1, onDone = onDone) { entryId ->
-            if (settings.play.vsEngine && !game.status.isOver) update(entryId) { it.copy(status = "Waiting for Stockfish's reply") }
+            if (settings.play.vsEngine && !game.status.isOver) update(entryId) { it.copy(status = "Waiting for ${settings.play.opponent.displayName}'s reply") }
             val reply = awaitReply()
             update(entryId) {
                 it.copy(
@@ -674,7 +710,12 @@ class AppController(
     ): String {
         val player = reviewed?.move?.color ?: playerColor
         val play = settings.play
-        val opponent = if (play.vsEngine) "Stockfish limited to about ${play.engineElo} Elo" else null
+        val opponent = when (play.opponent) {
+            Opponent.STOCKFISH -> "Stockfish limited to about ${play.engineElo} Elo, so it can make weaker moves on purpose"
+            Opponent.MAIA -> "Maia, a neural network trained on people's games, playing like a person rated about ${play.maiaElo}. " +
+                "Its mistakes are the natural ones people of that rating make, not weaker moves on purpose"
+            Opponent.FREE_PLAY -> null
+        }
         return briefBuilder.build(
             BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = board.opening, gameStatus = board.status),
         )
@@ -708,8 +749,9 @@ class AppController(
             if (analysisSettings(old) != analysisSettings(settings)) invalidateAnalysis()
             else if (old.engine != settings.engine) refreshEval()
         }
-        if (old.play.playerColor != settings.play.playerColor || old.play.vsEngine != settings.play.vsEngine) {
-            // A reply in progress was for the side Stockfish no longer plays: drop it and start over.
+        if (settings.play.opponent == Opponent.MAIA) loadMaia()
+        if (old.play.playerColor != settings.play.playerColor || old.play.opponent != settings.play.opponent) {
+            // A reply in progress was from the old opponent, or for the side it no longer plays: drop it and start over.
             cancelGameJobs()
             maybeEngineMove()
         } else if (old.play != settings.play && !engineThinking) {
@@ -779,11 +821,29 @@ class AppController(
                 analyzer = Analyzer(a, analysisSettings(settings))
                 engineStatus = EngineStatus.Ready(a.name)
                 invalidateAnalysis()
-                maybeEngineMove()
+                // Maia doesn't wait for Stockfish: it may be thinking already.
+                if (settings.play.opponent == Opponent.STOCKFISH) maybeEngineMove()
             } catch (e: Exception) {
                 engineStatus = EngineStatus.Missing(e.message ?: "Engine failed to start")
                 // The engine-less analyzer stays: insights from the previous engine no longer apply.
                 invalidateAnalysis()
+            }
+        }
+    }
+
+    /** Gets Maia ready to play, unless it already is. A failed load is tried again the next time. */
+    private fun loadMaia() {
+        if (maia != null || maiaLoading?.isActive == true) return
+        maiaStatus = EngineStatus.Starting
+        maiaLoading = scope.launch {
+            try {
+                maia = MaiaPlayer.load()
+                maiaStatus = EngineStatus.Ready("Maia")
+                if (settings.play.opponent == Opponent.MAIA) maybeEngineMove()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                maiaStatus = EngineStatus.Missing("Maia couldn't start: ${e.message}")
             }
         }
     }
@@ -865,6 +925,7 @@ class AppController(
         scope.cancel()
         analysisEngine?.close()
         opponentEngine?.close()
+        maia?.close()
         http.close()
     }
 }

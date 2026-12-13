@@ -42,6 +42,11 @@ object AppInfo {
     /** The GNU GPL v3, the app's license, shipped with it as the license requires. */
     val gplText: String by lazy { resourceText("licenses/GPL-3.0.txt") ?: "See https://www.gnu.org/licenses/gpl-3.0.html" }
 
+    /** The GNU AGPL v3, the license of the Maia network that ships with the app. */
+    val agplText: String by lazy { resourceText("licenses/AGPL-3.0.txt") ?: "See https://www.gnu.org/licenses/agpl-3.0.html" }
+
+    val onnxRuntimeLicense: String by lazy { resourceText("licenses/onnxruntime-MIT.txt") ?: "See https://github.com/microsoft/onnxruntime/blob/main/LICENSE" }
+
     private fun resourceText(path: String): String? =
         AppInfo::class.java.classLoader?.getResourceAsStream(path)?.bufferedReader()?.use { it.readText() }
 }
@@ -63,6 +68,9 @@ internal fun AboutTab(controller: AppController) {
             "GPL-3.0",
             if (controller.bundledEngine) "https://github.com/official-stockfish/Stockfish/tree/sf_19" else "https://github.com/official-stockfish/Stockfish",
         ),
+        Credit("Maia-3", "The human-like opponent: a neural network (5M size) by the University of Toronto's CSSLab.", "AGPL-3.0", "https://github.com/CSSLab/maia3"),
+        Credit("Maia-3 ONNX", "Maia-3 converted to the ONNX format by bqrio, included unchanged.", "AGPL-3.0", "https://huggingface.co/bqrio/maia3-onnx"),
+        Credit("ONNX Runtime", "Runs Maia. Copyright (c) Microsoft Corporation.", "MIT", "https://github.com/microsoft/onnxruntime"),
         Credit("mpchess pieces", "Piece set by Maxime Chupin, as distributed with Lichess.", "GPL-3.0-or-later", "https://github.com/lichess-org/lila/tree/master/public/piece/mpchess"),
         Credit("Opening names", "The Lichess opening list.", "CC0-1.0", "https://github.com/lichess-org/chess-openings"),
         Credit("chesslib", "Chess rules and move generation.", "Apache-2.0", "https://github.com/bhlangonijr/chesslib"),
@@ -80,7 +88,7 @@ internal fun AboutTab(controller: AppController) {
             Text("Version ${AppInfo.version}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    Text("A chess tutor: Stockfish analyses every move and an AI coach explains it in plain words.", fontSize = 14.sp)
+    Text("A chess tutor: play Stockfish or the human-like Maia, while Stockfish analyses every move and an AI coach explains it in plain words.", fontSize = 14.sp)
 
     Section("Source code")
     Text("Chess Friend is free software under the GNU General Public License v3 or later. You can use, study, share and change it; the full source is on GitHub.", fontSize = 13.sp)
@@ -104,16 +112,24 @@ internal fun AboutTab(controller: AppController) {
         }
     }
 
-    Section("License")
+    Section("Licenses")
+    LicenseText("GNU General Public License v3") { AppInfo.gplText }
+    LicenseText("GNU Affero General Public License v3 (Maia-3)") { AppInfo.agplText }
+    LicenseText("MIT License (ONNX Runtime)") { AppInfo.onnxRuntimeLicense }
+}
+
+/** A license's name; a click opens its full text below it. */
+@Composable
+private fun LicenseText(name: String, text: () -> String) {
     var open by remember { mutableStateOf(false) }
     Text(
-        "${if (open) "▾" else "▸"} GNU General Public License v3",
+        "${if (open) "▾" else "▸"} $name",
         Modifier.clickable { open = !open }.padding(vertical = 4.dp),
         fontSize = 14.sp, color = MaterialTheme.colorScheme.primary,
     )
     if (open) {
         SelectionContainer {
-            Text(AppInfo.gplText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
+            Text(text(), fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
         }
     }
 }

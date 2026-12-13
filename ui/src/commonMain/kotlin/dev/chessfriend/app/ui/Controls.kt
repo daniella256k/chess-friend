@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chessfriend.config.Opponent
 
 /** How tight a [ShrinkRow] had to pack its buttons: padding and text size per step. */
 private class Step(val padding: Dp, val font: TextUnit, val gap: Dp)
@@ -78,6 +79,17 @@ private fun fitWidths(natural: List<Int>, available: Int): List<Int> {
         cap = w
     }
     return natural.map { minOf(it, cap) }
+}
+
+/** The three opponents side by side, the current one filled. */
+@Composable
+fun OpponentPicker(value: Opponent, onChange: (Opponent) -> Unit) {
+    ShrinkRow {
+        for (opponent in Opponent.entries) RowButton(
+            opponent.displayName, { onChange(opponent) },
+            style = if (opponent == value) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
+        )
+    }
 }
 
 enum class RowButtonStyle { Outlined, Tonal, Text }

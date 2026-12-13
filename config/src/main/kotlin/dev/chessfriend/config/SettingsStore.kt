@@ -3,6 +3,10 @@ package dev.chessfriend.config
 import dev.chessfriend.llm.ProviderKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -43,7 +47,7 @@ class SettingsStore(
         dir.mkdirs()
         var settings = if (settingsFile.isFile) {
             try {
-                json.decodeFromString<AppSettings>(settingsFile.readText())
+                decode(settingsFile.readText())
             } catch (e: Exception) {
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                 // Through writeAtomic, so the copy is private too: it may hold keys.
@@ -117,6 +121,14 @@ class SettingsStore(
             encodeDefaults = true
             coerceInputValues = true
             explicitNulls = false
+        }
+
+        private fun decode(text: String): AppSettings {
+            val settings = json.decodeFromString<AppSettings>(text)
+            // Before Maia there was only an on/off switch, "vsEngine"; off meant free play.
+            val play = json.parseToJsonElement(text).jsonObject["play"] as? JsonObject ?: return settings
+            val wasFreePlay = "opponent" !in play && (play["vsEngine"] as? JsonPrimitive)?.booleanOrNull == false
+            return if (wasFreePlay) settings.copy(play = settings.play.copy(opponent = Opponent.FREE_PLAY)) else settings
         }
 
         internal fun writeAtomic(file: File, content: String) {

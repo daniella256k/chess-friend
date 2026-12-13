@@ -23,6 +23,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":coach"))
             api(project(":config"))
+            implementation(project(":maia"))
             api(libs.compose.runtime)
             api(libs.compose.foundation)
             api(libs.compose.ui)
@@ -36,6 +37,7 @@ kotlin {
         named("desktopTest").dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            runtimeOnly(libs.onnxruntime)
         }
     }
 }

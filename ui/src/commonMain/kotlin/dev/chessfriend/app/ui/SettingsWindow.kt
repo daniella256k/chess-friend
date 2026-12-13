@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chessfriend.app.AppController
 import dev.chessfriend.config.AppSettings
+import dev.chessfriend.config.Opponent
 import dev.chessfriend.llm.ProviderKind
 import dev.chessfriend.config.ReasoningSetting
 import kotlin.math.roundToInt
@@ -209,10 +210,19 @@ private fun EngineTab(controller: AppController, s: AppSettings, set: (AppSettin
 private fun PlayTab(s: AppSettings, set: (AppSettings) -> Unit) {
     val p = s.play
     val b = s.board
-    Toggle("Play against Stockfish", p.vsEngine) { set(s.copy(play = p.copy(vsEngine = it))) }
-    IntSlider("Opponent strength (Elo)", p.engineElo, dev.chessfriend.config.PlaySettings.ELO_RANGE, step = 10) { set(s.copy(play = p.copy(engineElo = it))) }
-    Hint("Stockfish's limited-strength mode goes down to 1320.")
-    IntSlider("Opponent think time (ms)", p.engineMovetimeMs.toInt(), 100..5000, step = 100) { set(s.copy(play = p.copy(engineMovetimeMs = it.toLong()))) }
+    Text("Opponent", fontSize = 14.sp)
+    OpponentPicker(p.opponent) { set(s.copy(play = p.copy(opponent = it))) }
+    Hint(
+        when (p.opponent) {
+            Opponent.STOCKFISH -> "Stockfish is a chess engine. Below full strength it makes weaker moves on purpose; its limited mode goes down to 1320."
+            Opponent.MAIA -> "Maia plays the moves a person of the chosen rating would likely play, mistakes included. Stockfish still does all the analysis."
+            Opponent.FREE_PLAY -> "You move both sides."
+        }
+    )
+    if (p.vsEngine) IntSlider("Opponent strength (Elo)", p.elo, p.opponent.eloRange, step = 10) { set(s.copy(play = p.withElo(it))) }
+    if (p.opponent == Opponent.STOCKFISH) {
+        IntSlider("Opponent think time (ms)", p.engineMovetimeMs.toInt(), 100..5000, step = 100) { set(s.copy(play = p.copy(engineMovetimeMs = it.toLong()))) }
+    }
     SectionTitle("Board")
     Toggle("Coordinates", b.showCoordinates) { set(s.copy(board = b.copy(showCoordinates = it))) }
     Toggle("Show legal moves", b.showLegalMoves) { set(s.copy(board = b.copy(showLegalMoves = it))) }

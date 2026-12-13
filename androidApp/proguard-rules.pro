@@ -9,6 +9,9 @@
 -dontwarn org.openjsse.**
 -dontwarn java.lang.management.**
 
+# ONNX Runtime (the Maia opponent): its native code looks these classes up by name.
+-keep class ai.onnxruntime.** { *; }
+
 # Windows DPAPI (config's Dpapi) uses JNA, which is left out of the Android build; Android
 # never calls it, as it encrypts keys with the Keystore instead.
 -dontwarn com.sun.jna.**

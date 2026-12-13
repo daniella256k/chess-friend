@@ -1,3 +1,4 @@
+import org.gradle.kotlin.dsl.support.serviceOf
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -6,7 +7,28 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+/**
+ * ONNX Runtime, which runs the Maia opponent (see :maia), for this system only.
+ * The published jar carries every system's native library plus debug symbols;
+ * installers are built on their own system, so the rest is dead weight.
+ */
+val onnxRuntime = configurations.create("onnxRuntime")
+val slimOnnxRuntime = tasks.register<Jar>("slimOnnxRuntime") {
+    val os = System.getProperty("os.name").lowercase()
+    val arch = if (System.getProperty("os.arch") in setOf("aarch64", "arm64")) "aarch64" else "x64"
+    val platform = when { "win" in os -> "win"; "mac" in os -> "osx"; else -> "linux" } + "-$arch"
+    val archives = serviceOf<ArchiveOperations>()
+    from(onnxRuntime.elements.map { jars -> jars.map { archives.zipTree(it) } })
+    val native = "ai/onnxruntime/native/"
+    exclude { it.path.contains(".dSYM") || (!it.isDirectory && it.path.startsWith(native) && !it.path.startsWith(native + platform)) }
+    includeEmptyDirs = false
+    archiveFileName.set("onnxruntime-$platform.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("onnxruntime"))
+}
+
 dependencies {
+    onnxRuntime(libs.onnxruntime)
+    runtimeOnly(files(slimOnnxRuntime))
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(libs.compose.material3)

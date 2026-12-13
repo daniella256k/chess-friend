@@ -159,5 +159,7 @@ configurations.configureEach { exclude(group = "net.java.dev.jna") }
 dependencies {
     implementation(project(":ui"))
     implementation(libs.androidx.activity.compose)
+    // Runs the Maia opponent (see :maia).
+    implementation(libs.onnxruntime.android)
     implementation(libs.kotlinx.coroutines.android)
 }

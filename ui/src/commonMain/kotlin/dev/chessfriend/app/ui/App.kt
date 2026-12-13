@@ -37,7 +37,7 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.app.EngineStatus
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.GameStatus
-import dev.chessfriend.config.PlaySettings
+import dev.chessfriend.config.Opponent
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -194,14 +194,12 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
 @Composable
 private fun StatusLine(controller: AppController, modifier: Modifier) {
     val board = controller.board
-    val turn = turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san)
+    val turn = turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         TurnBadge(turn)
-        val (engineText, isError) = when (val e = controller.engineStatus) {
-            EngineStatus.Starting -> "Starting engine" to false
-            is EngineStatus.Ready -> e.name to false
-            is EngineStatus.Missing -> e.message to true
-        }
+        val problem = controller.engineProblem
+        val isError = problem != null
+        val engineText = problem ?: (controller.engineStatus as? EngineStatus.Ready)?.name ?: "Starting engine"
         Text(
             engineText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -229,22 +227,33 @@ private fun GameControls(controller: AppController, onPastePgn: () -> Unit) {
                 DropdownMenuItem(text = { Text("Paste PGN") }, onClick = { menu = false; onPastePgn() })
             }
         }
-        // Play-mode toggles: filled when on, outlined when off.
-        RowButton(
-            if (play.vsEngine) "Vs Stockfish" else "Free Play",
-            {
-                // Read settings fresh: an Elo edit may have been saved by this same click.
-                val s = controller.settings
-                controller.saveSettings(s.copy(play = s.play.copy(vsEngine = !s.play.vsEngine)))
-            },
-            style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
-            trailing = if (!play.vsEngine) null else { font ->
-                EloField(play.engineElo, font) { elo ->
-                    val s = controller.settings
-                    controller.saveSettings(s.copy(play = s.play.copy(engineElo = elo)))
-                }
-            },
-        )
+        // Who plays the other side: filled against the computer, outlined in free play.
+        Box {
+            var menu by remember { mutableStateOf(false) }
+            RowButton(
+                if (play.vsEngine) "Vs ${play.opponent.displayName}" else "${play.opponent.displayName} \u25BE",
+                { menu = true },
+                style = if (play.vsEngine) RowButtonStyle.Tonal else RowButtonStyle.Outlined,
+                trailing = if (!play.vsEngine) null else { font ->
+                    EloField(play.elo, play.opponent.eloRange, font) { elo ->
+                        val s = controller.settings
+                        controller.saveSettings(s.copy(play = s.play.withElo(elo)))
+                    }
+                    Text(" \u25BE", fontSize = font, maxLines = 1)
+                },
+            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                for (opponent in Opponent.entries) DropdownMenuItem(
+                    text = { Text(opponent.displayName, fontWeight = if (opponent == play.opponent) FontWeight.Bold else null) },
+                    onClick = {
+                        menu = false
+                        // Read settings fresh: opening the menu may have saved an Elo edit.
+                        val s = controller.settings
+                        controller.saveSettings(s.copy(play = s.play.copy(opponent = opponent)))
+                    },
+                )
+            }
+        }
         // Swaps sides mid-game and turns the board; New Game keeps the chosen colour.
         RowButton(
             "Playing ${if (play.playerColor == Color.WHITE) "White" else "Black"} ⇄",
@@ -258,10 +267,10 @@ private fun GameControls(controller: AppController, onPastePgn: () -> Unit) {
 /**
  * The opponent's Elo, typed straight into the pill. Digits only, up to four; the
  * field grows with what's typed. Enter or clicking away saves it, clamped to
- * [PlaySettings.ELO_RANGE]; an empty field or Escape puts back the current setting.
+ * [range]; an empty field or Escape puts back the current setting.
  */
 @Composable
-private fun EloField(elo: Int, fontSize: TextUnit, onCommit: (Int) -> Unit) {
+private fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (Int) -> Unit) {
     var value by remember { mutableStateOf(TextFieldValue(elo.toString())) }
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -299,7 +308,7 @@ private fun EloField(elo: Int, fontSize: TextUnit, onCommit: (Int) -> Unit) {
                 } else if (!state.isFocused && focused) {
                     editingBounds.value = null
                     // Whatever was typed counts; an empty field keeps the current setting.
-                    value.text.toIntOrNull()?.let { onCommit(it.coerceIn(PlaySettings.ELO_RANGE)) }
+                    value.text.toIntOrNull()?.let { onCommit(it.coerceIn(range)) }
                 }
                 focused = state.isFocused
             }

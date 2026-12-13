@@ -107,17 +107,36 @@ data class CoachPrefs(
     val blunderThreshold: Double = 30.0,
 )
 
+/** Who plays the other side. Analysis always comes from Stockfish, whoever plays. */
+@Serializable
+enum class Opponent(val displayName: String, /** The ratings the UI offers. */ val eloRange: IntRange) {
+    /** Its limited-strength mode goes down to 1320. */
+    STOCKFISH("Stockfish", 1320..3190),
+    /** Plays like a person of the chosen rating. */
+    MAIA("Maia", 600..2600),
+    /** Nobody: the player moves both sides. Shows Stockfish's rating, greyed out. */
+    FREE_PLAY("Free Play", 1320..3190),
+}
+
 @Serializable
 data class PlaySettings(
-    /** When true, the engine plays the other side. */
-    val vsEngine: Boolean = true,
+    val opponent: Opponent = Opponent.STOCKFISH,
     val playerColor: Color = Color.WHITE,
+    /** Stockfish's rating; Maia has its own, as their ranges differ. */
     val engineElo: Int = 1500,
+    val maiaElo: Int = 1500,
+    /** Stockfish only: Maia doesn't search, so it always moves at once. */
     val engineMovetimeMs: Long = 400,
 ) {
-    companion object {
-        /** What the UI offers: Stockfish's limited-strength mode goes down to 1320. */
-        val ELO_RANGE = 1320..3190
+    /** True when the computer plays the other side. */
+    val vsEngine: Boolean get() = opponent != Opponent.FREE_PLAY
+
+    /** The current opponent's rating. */
+    val elo: Int get() = if (opponent == Opponent.MAIA) maiaElo else engineElo
+
+    /** Sets the current opponent's rating, within its range. */
+    fun withElo(elo: Int): PlaySettings = elo.coerceIn(opponent.eloRange).let {
+        if (opponent == Opponent.MAIA) copy(maiaElo = it) else copy(engineElo = it)
     }
 }
 
@@ -166,6 +185,7 @@ fun AppSettings.sanitized(): AppSettings = copy(
     ),
     play = play.copy(
         engineElo = play.engineElo.coerceIn(100, 3500),
+        maiaElo = play.maiaElo.coerceIn(Opponent.MAIA.eloRange),
         engineMovetimeMs = play.engineMovetimeMs.coerceIn(50, 60_000),
     ),
     window = window.copy(

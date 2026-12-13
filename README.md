@@ -18,11 +18,21 @@
 
 ## ♟ What it does
 
-You play a game, against Stockfish or both sides yourself. After each move:
+You play a game, against Stockfish, against Maia or both sides yourself. After each move:
 
 - **Stockfish** analyses the position.
 - **Your coach** (an LLM) explains your last move, the current position, and the plan.
 - **You** can ask follow-up questions in the coach panel.
+
+### 🤝 Pick your opponent
+
+| | |
+| --- | --- |
+| **Stockfish** | The classic engine, held back to the Elo you choose (1320 to 3190). |
+| **Maia** | A neural network trained on human games. It plays the moves a person of the chosen Elo (600 to 2600) would likely play, mistakes included. Built into the app. |
+| **Free Play** | You move both sides. |
+
+Evaluations, move marks and engine lines always come from Stockfish, whoever you play.
 
 ### 🔍 No guessing at the board
 
@@ -123,12 +133,13 @@ module     what's inside                                    depends on
 ────────── ──────────────────────────────────────────────── ───────────────
 app        desktop launcher: window, icon                    ui
 androidApp Android launcher: activity, Keystore keys          ui
-ui         Compose UI, AppController (state holder);       config
+ui         Compose UI, AppController (state holder);       config, maia
            shared by desktop and Android
 config     settings.json, encrypted keys, prompt files      coach
 coach      brief builder, prompt templates, chat session    analysis, llm
 analysis   evals, win %, move classes, threats, SAN lines   engine
 engine     UCI engine process (Stockfish), parser           core
+maia       the Maia-3 opponent (ONNX network), move picker   core
 llm        OpenAI-compatible streaming client
 core       game, positions, moves (wraps chesslib)
 ```
@@ -155,6 +166,7 @@ core       game, positions, moves (wraps chesslib)
 ```
 
 The build downloads the official Stockfish for Android and bundles it.
+Every build, desktop too, also downloads the Maia network (21 MB, once) and checks it against a fixed checksum.
 After changing the logo, regenerate the icons with `.\gradlew.bat :app:androidIcons :app:desktopIcons`.
 
 **Build a desktop installer** (in `app/build/compose/binaries/main/`, with its own Java runtime). Each one only builds on its own system: `packageMsi` on Windows, `packageDmg` on macOS, `packageDeb` on Linux.
@@ -233,6 +245,8 @@ chess-friend is free software: you can redistribute it and/or modify it under th
 
 - The **mpchess** piece set (`ui/src/commonMain/resources/pieces/mpchess`) is by Maxime Chupin, GPL-3.0-or-later, via Lichess.
 - **Stockfish**, which the app runs as a separate program, is GPL-3.0.
+- **[Maia-3](https://github.com/CSSLab/maia3)** (5M), by the University of Toronto's CSSLab, is AGPL-3.0. The app includes it unchanged in [bqrio's ONNX conversion](https://huggingface.co/bqrio/maia3-onnx); its license is in `ui/src/commonMain/resources/licenses`.
+- **[ONNX Runtime](https://github.com/microsoft/onnxruntime)**, which runs Maia, is MIT, © Microsoft Corporation.
 
 <div align="center">
 <br>

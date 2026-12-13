@@ -83,6 +83,31 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun `the old vsEngine switch becomes an opponent`() {
+        fun load(play: String): PlaySettings {
+            val dir = tempDir()
+            File(dir, "settings.json").writeText("""{"play": $play}""")
+            return SettingsStore(dir, codec = null).load().play
+        }
+        assertEquals(Opponent.FREE_PLAY, load("""{"vsEngine": false, "engineElo": 1800}""").opponent)
+        assertEquals(1800, load("""{"vsEngine": false, "engineElo": 1800}""").engineElo)
+        assertEquals(Opponent.STOCKFISH, load("""{"vsEngine": true}""").opponent)
+        assertEquals(Opponent.MAIA, load("""{"vsEngine": false, "opponent": "MAIA"}""").opponent)
+    }
+
+    @Test
+    fun `each opponent keeps its own rating`() {
+        val store = SettingsStore(tempDir(), codec = null)
+        val maia = PlaySettings(opponent = Opponent.MAIA, engineElo = 2000).withElo(400)
+        store.save(AppSettings(play = maia))
+        val play = store.load().play
+        assertEquals(Opponent.MAIA, play.opponent)
+        assertEquals(600, play.elo)
+        assertEquals(2000, play.copy(opponent = Opponent.STOCKFISH).elo)
+        assertEquals(2600, play.withElo(3000).elo)
+    }
+
+    @Test
     fun `partial and corrupt files`() {
         val dir = tempDir()
         File(dir, "settings.json").writeText("""{"engine":{"depth":999},"unknown":1}""")

@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.Color as UiColor
 /** What the turn badge shows. */
 sealed interface TurnState {
     data class ToMove(val side: Color, val inCheck: Boolean) : TurnState
-    data class Thinking(val side: Color) : TurnState
+    data class Thinking(val side: Color, val opponent: String) : TurnState
     data class Checkmate(val winner: Color) : TurnState
     data class Drawn(val reason: String) : TurnState
 }
@@ -98,7 +98,7 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
                     else BadgeText(toMove)
                 }
                 is TurnState.Thinking -> {
-                    val name = AnnotatedString("Stockfish", SpanStyle(fontWeight = FontWeight.Bold, color = accent))
+                    val name = AnnotatedString(s.opponent, SpanStyle(fontWeight = FontWeight.Bold, color = accent))
                     val thinking = buildAnnotatedString {
                         append(name)
                         withStyle(SpanStyle(color = scheme.onSurface, fontStyle = FontStyle.Italic)) { append(" is thinking") }
@@ -195,9 +195,9 @@ private fun Sparkle(color: UiColor) {
     }
 }
 
-fun turnStateOf(status: GameStatus, sideToMove: Color, thinking: Boolean, lastSan: String?): TurnState = when (status) {
+fun turnStateOf(status: GameStatus, sideToMove: Color, thinking: Boolean, opponent: String, lastSan: String?): TurnState = when (status) {
     GameStatus.Ongoing ->
-        if (thinking) TurnState.Thinking(sideToMove)
+        if (thinking) TurnState.Thinking(sideToMove, opponent)
         else TurnState.ToMove(sideToMove, inCheck = lastSan?.endsWith("+") == true)
     is GameStatus.Checkmate -> TurnState.Checkmate(status.winner)
     GameStatus.Stalemate -> TurnState.Drawn("Stalemate")
