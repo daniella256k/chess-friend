@@ -18,12 +18,12 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private class EchoProvider : LlmProvider {
+private class EchoProvider(private val reply: String = "Nice move.") : LlmProvider {
     val requests = mutableListOf<ChatRequest>()
     override val kind = ProviderKind.CUSTOM
     override fun stream(request: ChatRequest): Flow<LlmEvent> {
         requests += request
-        return flowOf(LlmEvent.Text("Nice move."), LlmEvent.Finished("stop"))
+        return flowOf(LlmEvent.Text(reply), LlmEvent.Finished("stop"))
     }
     override suspend fun listModels() = emptyList<ModelInfo>()
 }
@@ -210,5 +210,12 @@ class CoachTest {
         assertEquals(4, session.messages.size)
         assertContains(session.messages[0].content, "e4")
         assertContains(session.messages[2].content, "Why?")
+    }
+
+    @Test
+    fun `an empty reply stays out of the history`() = runTest {
+        val session = CoachSession(EchoProvider(reply = ""), prompts, CoachSettings(model = "m"))
+        session.question("facts", "Why?", "White").toList()
+        assertTrue(session.messages.isEmpty())
     }
 }

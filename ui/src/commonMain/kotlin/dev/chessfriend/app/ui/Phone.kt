@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -547,7 +548,7 @@ private fun BarItem(
 private fun GameOptions(controller: AppController, onClose: () -> Unit) {
     Scrim(onClose) {
         Surface(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().keepTaps(),
             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -596,6 +597,9 @@ private fun GameOptions(controller: AppController, onClose: () -> Unit) {
         }
     }
 }
+
+/** For a panel on a [Scrim]: taps on its empty space stay on it, instead of reaching the backdrop and closing it. */
+internal fun Modifier.keepTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
 
 /** A dimmed backdrop that closes on a tap outside its content. */
 @Composable

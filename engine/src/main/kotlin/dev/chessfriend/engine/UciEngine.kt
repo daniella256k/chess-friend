@@ -37,11 +37,10 @@ class UciEngine private constructor(
         setStrength(null)
         setOption("MultiPV", multiPv.coerceAtLeast(1).toString())
         send("position fen $fen")
-        send(limits.toGoCommand())
 
         val latest = sortedMapOf<Int, UciParser.Info>()
         var maxDepth = 0
-        val best = runSearch { line ->
+        val best = runSearch(limits) { line ->
             UciParser.parseInfo(line)?.let { info ->
                 val previous = latest[info.multiPv]
                 // Prefer exact scores; a bound only replaces a bound or a shallower line.
@@ -64,8 +63,7 @@ class UciEngine private constructor(
         setOption("MultiPV", "1")
         setStrength(strength)
         send("position fen $fen")
-        send(limits.toGoCommand())
-        runSearch { }
+        runSearch(limits) { }
     }
 
     override suspend fun newGame() = mutex.withLock {
@@ -83,8 +81,13 @@ class UciEngine private constructor(
 
     // internals
 
-    /** Reads lines until `bestmove`; on cancellation stops the search first so the engine is idle again. */
-    private suspend fun runSearch(onLine: (String) -> Unit): UciMove? {
+    /**
+     * Starts a search and reads lines until `bestmove`; on cancellation stops the search first so the
+     * engine is idle again. Sending `go` can't be cancelled: otherwise a search could start with nobody
+     * reading its `bestmove`, and every later search would get the answer to the one before it.
+     */
+    private suspend fun runSearch(limits: SearchLimits, onLine: (String) -> Unit): UciMove? {
+        withContext(NonCancellable) { send(limits.toGoCommand()) }
         try {
             while (true) {
                 val line = receive()

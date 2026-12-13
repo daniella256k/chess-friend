@@ -15,6 +15,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -41,8 +42,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Borrowed from red-ledger's provider:
  *  - Optional request fields come in groups. When a server rejects a request
  *    with a 400, the group the error names (else the first present) is left
- *    out and the request retried; what each server+model rejected is
- *    remembered for the session, so later requests skip it at once.
+ *    out and the request retried; once a retry is accepted, what was left
+ *    out is remembered for the session, so later requests skip it at once.
  *  - 429s are retried with Retry-After or exponential backoff.
  *  - Usage is requested via stream_options so we can show token counts.
  */
@@ -58,6 +59,8 @@ class OpenAiCompatibleProvider(
         var body = buildBody(request)
         rejected[rejectKey]?.let { known -> body = known.fold(body) { b, group -> group.without(b) } }
 
+        // Left out of this request so far; remembered only if that gets it accepted.
+        val dropped = mutableSetOf<OptionalGroup>()
         var rateLimitRetries = 0
         while (true) {
             val failure = client.preparePost("$baseUrl/chat/completions") {
@@ -69,10 +72,16 @@ class OpenAiCompatibleProvider(
                 if (!response.status.isSuccess()) {
                     return@execute Failure(response.status.value, response.bodyAsText(), response.headers[HttpHeaders.RetryAfter])
                 }
+                if (dropped.isNotEmpty()) rejected.getOrPut(rejectKey) { ConcurrentHashMap.newKeySet() }.addAll(dropped)
                 val channel = response.bodyAsChannel()
                 var finished = false
                 while (true) {
-                    val line = withTimeout(config.streamTimeoutMs) { channel.readUTF8Line() } ?: break
+                    val line = try {
+                        withTimeout(config.streamTimeoutMs) { channel.readUTF8Line() }
+                    } catch (e: TimeoutCancellationException) {
+                        // As it is, this would pass for the user stopping the reply.
+                        throw LlmException("The model stopped responding: nothing arrived for ${config.streamTimeoutMs / 1000} seconds.", cause = e)
+                    } ?: break
                     if (!line.startsWith("data:")) continue
                     val data = line.removePrefix("data:").trim()
                     if (data == "[DONE]") break
@@ -100,7 +109,7 @@ class OpenAiCompatibleProvider(
                     val group = OptionalGroup.nextToDrop(body, message)
                         ?: throw LlmException("Request rejected: $message", 400)
                     body = group.without(body)
-                    rejected.getOrPut(rejectKey) { ConcurrentHashMap.newKeySet() }.add(group)
+                    dropped += group
                     send(LlmEvent.Notice("The model rejected the ${group.label} setting, so it was left out."))
                 }
                 else -> throw LlmException(describeFailure(failure), failure.status)

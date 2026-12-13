@@ -105,6 +105,7 @@ class CoachSession(
      * Sends [userMessage]. The exchange joins the history only when the reply
      * finishes: a failed, stopped or interrupted reply leaves nothing behind
      * (an interrupted review's moves are covered by the next one instead).
+     * Nor does an empty one: some providers reject requests with empty messages.
      */
     private fun ask(userMessage: String, tag: Long? = null): Flow<LlmEvent> {
         val request = requestFor(userMessage)
@@ -112,7 +113,7 @@ class CoachSession(
         return provider.stream(request)
             .onEach { if (it is LlmEvent.Text) reply.append(it.delta) }
             .onCompletion { error ->
-                if (error == null) {
+                if (error == null && reply.isNotBlank()) {
                     history += tag to ChatMessage.user(compactForHistory(userMessage))
                     history += tag to ChatMessage.assistant(reply.toString())
                 }

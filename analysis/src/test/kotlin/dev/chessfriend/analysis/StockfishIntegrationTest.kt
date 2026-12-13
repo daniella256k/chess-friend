@@ -1,5 +1,10 @@
 package dev.chessfriend.analysis
 
+import kotlin.random.Random
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.Dispatchers
+import dev.chessfriend.core.START_FEN
 import dev.chessfriend.core.Game
 import dev.chessfriend.core.UciMove
 import dev.chessfriend.engine.EngineLocator
@@ -74,5 +79,20 @@ class StockfishIntegrationTest {
         job.cancel()
         val after = engine.analyse(fen, SearchLimits(depth = 8), multiPv = 1)
         assertTrue(after.lines.isNotEmpty())
+    }
+
+    @Test
+    fun `a search cancelled at any moment leaves the next one its own answer`() = withEngine { engine ->
+        val game = Game().apply { play("e2e4") }
+        val random = Random(1)
+        repeat(500) {
+            val search = launch(Dispatchers.Default) { engine.analyse(START_FEN, SearchLimits(depth = 10)) }
+            // Up to 1.5 ms, so that some cancellations land while the search is being started.
+            val until = System.nanoTime() + random.nextLong(1_500_000)
+            while (System.nanoTime() < until) Thread.onSpinWait()
+            search.cancelAndJoin()
+            val best = assertNotNull(engine.analyse(game.position.fen, SearchLimits(depth = 2)).bestMove)
+            assertTrue(game.position.isLegal(best), "$best answers the cancelled search")
+        }
     }
 }

@@ -47,6 +47,9 @@ import dev.chessfriend.llm.ProviderConfig
 import dev.chessfriend.llm.TRUNCATED_REPLY_NOTICE
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -190,6 +193,8 @@ class AppController(
     private var opponentEngine: UciEngine? = null
     private var maia: MaiaPlayer? = null
     private var maiaLoading: Job? = null
+    /** Counts calls to [startEngines]: a start overtaken by a newer one closes its engines again. */
+    private var engineStarts = 0
     private var analyzer = Analyzer(null)
     private val briefBuilder = BriefBuilder()
     private val moveInsights = MoveInsightCache()
@@ -469,7 +474,8 @@ class AppController(
                 val insight = insightFor(record)
                 // An invalidation since we started means this came from the old analyzer or settings.
                 if (generation != gameGeneration || analysisGeneration != moveInsights.generation) return@launch
-                if (analyzer.hasEngine) moveClasses = moveClasses + (record.ply to insight.classification)
+                // Nor does a move taken back meanwhile get a mark: it would show on the move that replaces it.
+                if (analyzer.hasEngine && game.moves.getOrNull(record.ply) === record) moveClasses = moveClasses + (record.ply to insight.classification)
                 if (shown.fen == record.fenAfter) currentInsight = insight.after
             } catch (e: CancellationException) {
                 throw e
@@ -609,13 +615,16 @@ class AppController(
         val index = coachEntries.indexOfFirst { it.id == id }
         val entry = coachEntries.getOrNull(index) ?: return
         if (!entry.retryable || coachBusy) return
+        // Moves not yet reviewed are what a move review was about; otherwise review the last move again.
+        val unreviewed = !lookingBack && game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size)).any { isStudentMove(it) }
+        // At the start position there's no move to review: keep the entry rather than lose it.
+        if (entry.kind == EntryKind.MOVE_REVIEW && !unreviewed && !canReview) return
         coachEntries.removeAt(index)
         when (entry.kind) {
             EntryKind.ANSWER -> coachEntries.getOrNull(index - 1)?.takeIf { it.kind == EntryKind.QUESTION }?.let { answer(it.text) }
             EntryKind.POSITION_REVIEW -> reviewPosition()
             EntryKind.MOVE_REVIEW ->
-                // Moves not yet reviewed are what it was about; otherwise review the last move again.
-                if (!lookingBack && game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size)).any { isStudentMove(it) }) {
+                if (unreviewed) {
                     pendingReview?.cancel()
                     startLiveReview()
                 } else reviewLastMove()
@@ -658,6 +667,7 @@ class AppController(
      * the student's next move interrupts. [aboutPlies] is how far into the
      * game the turn looks: undoing past that stops it.
      */
+    @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
     private fun launchCoach(
         kind: EntryKind,
         title: String,
@@ -676,7 +686,8 @@ class AppController(
         activeCoachPlies = aboutPlies
         autoReviewEntry = if (live) id else null
         coachBusy = true
-        return scope.launch {
+        // Atomic: stopped before it gets to run, it must still run its cleanup, or the coach would stay busy.
+        return scope.launch(start = CoroutineStart.ATOMIC) {
             val text = StringBuilder()
             val reasoning = StringBuilder()
             val started = System.currentTimeMillis()
@@ -855,6 +866,7 @@ class AppController(
     }
 
     private fun startEngines() {
+        val start = ++engineStarts
         val engineSettings = settings.engine
         engineStatus = EngineStatus.Starting
         val oldA = analysisEngine
@@ -870,10 +882,13 @@ class AppController(
                 invalidateAnalysis()
                 return@launch
             }
+            val started = mutableListOf<UciEngine>()
+            fun closeStarted() { scope.launch(Dispatchers.IO) { started.forEach { it.close() } } }
             try {
                 val options = EngineOptions(engineSettings.threads, engineSettings.hashMb)
-                val a = UciEngine.start(file.absolutePath, options)
-                val o = UciEngine.start(file.absolutePath, EngineOptions(threads = 1, hashMb = 32))
+                val a = UciEngine.start(file.absolutePath, options).also { started += it }
+                val o = UciEngine.start(file.absolutePath, EngineOptions(threads = 1, hashMb = 32)).also { started += it }
+                if (start != engineStarts) return@launch closeStarted()
                 analysisEngine = a
                 opponentEngine = o
                 analyzer = Analyzer(a, analysisSettings(settings))
@@ -882,6 +897,8 @@ class AppController(
                 // Maia doesn't wait for Stockfish: it may be thinking already.
                 if (settings.play.opponent == Opponent.STOCKFISH) maybeEngineMove()
             } catch (e: Exception) {
+                closeStarted()
+                if (start != engineStarts) return@launch
                 engineStatus = EngineStatus.Missing(e.message ?: "Engine failed to start")
                 // The engine-less analyzer stays: insights from the previous engine no longer apply.
                 invalidateAnalysis()

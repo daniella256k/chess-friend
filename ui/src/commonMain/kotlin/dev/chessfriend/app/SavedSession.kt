@@ -104,7 +104,11 @@ object SessionStore {
 
     fun history(saved: SavedSession): List<Pair<Long?, ChatMessage>> = saved.history.map { it.tag to ChatMessage(it.role, it.content) }
 
-    /** Writes [text] to [file] in one step, so a kill mid-write never leaves half a file. */
+    /**
+     * Writes [text] to [file] in one step, so a kill mid-write never leaves half a file.
+     * One write at a time: the autosave and the save on leaving share the temporary file.
+     */
+    @Synchronized
     fun write(file: File, text: String) {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")

@@ -1,5 +1,6 @@
 package dev.chessfriend.llm
 
+import io.ktor.utils.io.ByteChannel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -99,5 +100,29 @@ class OpenAiCompatibleProviderTest {
         val body = p.buildBody(ChatRequest("m", emptyList(), GenerationOptions(maxTokens = 100, reasoningEffort = ReasoningEffort.HIGH)))
         assertTrue("max_completion_tokens" in body)
         assertTrue("reasoning_effort" in body)
+    }
+
+    @Test
+    fun `an unrelated 400 doesn't cost later requests their settings`() = runBlocking<Unit> {
+        var tooLong = true
+        val (client, bodies) = clientWith {
+            if (tooLong) HttpStatusCode.BadRequest to """{"error":{"message":"maximum context length exceeded"}}"""
+            else HttpStatusCode.OK to sse("""{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""")
+        }
+        val provider = OpenAiCompatibleProvider(ProviderConfig(ProviderKind.OPENROUTER), client)
+        val request = ChatRequest("m", listOf(ChatMessage.user("hi")), GenerationOptions(reasoningEffort = ReasoningEffort.LOW, temperature = 0.5))
+        assertFailsWith<LlmException> { provider.stream(request).toList() }
+
+        tooLong = false
+        bodies.clear()
+        provider.stream(request).toList()
+        assertTrue("reasoning" in bodies.single() && "temperature" in bodies.single())
+    }
+
+    @Test
+    fun `a reply that goes silent is an error, not a cancellation`() = runBlocking<Unit> {
+        val client = HttpClient(MockEngine { respond(ByteChannel(), HttpStatusCode.OK) }) { install(HttpTimeout) }
+        val provider = OpenAiCompatibleProvider(ProviderConfig(ProviderKind.CUSTOM, streamTimeoutMs = 200), client)
+        assertFailsWith<LlmException> { provider.stream(ChatRequest("m", emptyList())).toList() }
     }
 }

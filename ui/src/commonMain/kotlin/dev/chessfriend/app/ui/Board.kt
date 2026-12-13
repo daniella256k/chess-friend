@@ -210,7 +210,7 @@ fun PromotionDialog(color: Color, onPick: (PieceType?) -> Unit) {
 fun PromotionOverlay(color: Color, onPick: (PieceType?) -> Unit) {
     PlatformBackHandler { onPick(null) }
     Scrim(onDismiss = { onPick(null) }) {
-        Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.align(Alignment.Center).keepTaps(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Promote to", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 PromotionChoices(color, onPick)

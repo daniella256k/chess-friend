@@ -164,4 +164,30 @@ class LookingBackTest {
             assertFalse(canReview)
         }
     }
+
+    @Test
+    fun `retry keeps a failed review when there's no move to review`() = run { c ->
+        c.on {
+            loadGame(game("1. e4 e5"), Color.WHITE)
+            reviewLastMove()
+        }
+        c.waitUntil { !coachBusy }
+        c.on {
+            view(0)
+            val failed = coachEntries.single()
+            assertTrue(failed.retryable)
+            retry(failed.id)
+            assertEquals(listOf(failed), coachEntries.toList())
+        }
+    }
+
+    @Test
+    fun `stopping the coach before it starts frees it`() = run { c ->
+        c.on {
+            ask("What now?")
+            stopCoach()
+        }
+        c.waitUntil { !coachBusy }
+        c.on { assertFalse(coachEntries.last().streaming) }
+    }
 }
