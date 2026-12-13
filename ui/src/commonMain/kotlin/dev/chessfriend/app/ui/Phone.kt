@@ -190,8 +190,10 @@ private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenS
     val play = controller.settings.play
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san), Modifier.height(32.dp))
-            Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+            // The badge only gets what the buttons leave, so a long state can't push them off the screen.
+            Box(Modifier.weight(1f).padding(end = 4.dp)) {
+                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, board.lastMove?.san), Modifier.height(32.dp))
+            }
             // The game mode, as on desktop's play buttons: filled against the engine, outlined in free play.
             val label = if (play.vsEngine) "Vs Stockfish · ${play.engineElo}" else "Free play"
             if (play.vsEngine) {

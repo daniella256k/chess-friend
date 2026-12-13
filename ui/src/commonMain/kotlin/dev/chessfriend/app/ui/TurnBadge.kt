@@ -16,7 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
@@ -32,11 +34,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chessfriend.core.Color
@@ -81,52 +87,81 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
             transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.9f)) togetherWith fadeOut(tween(120)) },
             contentKey = { it::class to (it as? TurnState.ToMove)?.side },
         ) { s ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                when (s) {
-                    is TurnState.ToMove -> {
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append(s.side.displayName) }
-                                withStyle(SpanStyle(color = scheme.onSurface)) { append(" to move") }
-                            },
-                            fontSize = 15.sp, maxLines = 1,
-                        )
-                        if (s.inCheck) Text("Check!", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = CheckRed, maxLines = 1)
+            when (s) {
+                is TurnState.ToMove -> {
+                    val toMove = buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append(s.side.displayName) }
+                        withStyle(SpanStyle(color = scheme.onSurface)) { append(" to move") }
                     }
-                    is TurnState.Thinking -> {
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append("Stockfish") }
-                                withStyle(SpanStyle(color = scheme.onSurface, fontStyle = FontStyle.Italic)) { append(" is thinking") }
-                            },
-                            fontSize = 15.sp, maxLines = 1,
-                        )
-                        ThinkingDots(accent)
+                    val check = AnnotatedString("Check!", SpanStyle(fontWeight = FontWeight.ExtraBold, color = CheckRed))
+                    if (s.inCheck) FirstThatFits({ BadgeRow { BadgeText(toMove); BadgeText(check) } }, { TwoLines(check, toMove) })
+                    else BadgeText(toMove)
+                }
+                is TurnState.Thinking -> {
+                    val name = AnnotatedString("Stockfish", SpanStyle(fontWeight = FontWeight.Bold, color = accent))
+                    val thinking = buildAnnotatedString {
+                        append(name)
+                        withStyle(SpanStyle(color = scheme.onSurface, fontStyle = FontStyle.Italic)) { append(" is thinking") }
                     }
-                    is TurnState.Checkmate -> {
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = Gold)) { append("Checkmate!") }
-                                withStyle(SpanStyle(color = scheme.onSurface)) { append(" ${s.winner.displayName} wins") }
-                            },
-                            fontSize = 15.sp, maxLines = 1,
-                        )
-                        Sparkle(Gold)
-                    }
-                    is TurnState.Drawn -> {
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append("½–½ ") }
-                                withStyle(SpanStyle(color = scheme.onSurface)) { append(s.reason) }
-                            },
-                            fontSize = 15.sp, maxLines = 1,
-                        )
-                    }
+                    FirstThatFits(
+                        { BadgeRow { BadgeText(thinking); ThinkingDots(accent) } },
+                        { BadgeRow { BadgeText(name, Modifier.weight(1f, fill = false)); ThinkingDots(accent) } },
+                    )
+                }
+                is TurnState.Checkmate -> {
+                    val mate = AnnotatedString("Checkmate!", SpanStyle(fontWeight = FontWeight.ExtraBold, color = Gold))
+                    val wins = AnnotatedString("${s.winner.displayName} wins", SpanStyle(color = scheme.onSurface))
+                    FirstThatFits(
+                        { BadgeRow { BadgeText(mate + AnnotatedString(" ") + wins); Sparkle(Gold) } },
+                        { BadgeRow { TwoLines(mate, wins, Modifier.weight(1f, fill = false)); Sparkle(Gold) } },
+                    )
+                }
+                is TurnState.Drawn -> {
+                    val score = AnnotatedString("½–½", SpanStyle(fontWeight = FontWeight.Bold, color = accent))
+                    val reason = AnnotatedString(s.reason, SpanStyle(color = scheme.onSurface))
+                    val isDraw = AnnotatedString(" Draw", SpanStyle(color = scheme.onSurface))
+                    // "Draw by threefold repetition" splits into "½–½ Draw" over "threefold repetition".
+                    val why = AnnotatedString(s.reason.removePrefix(DRAW_BY), SpanStyle(color = scheme.onSurface))
+                    FirstThatFits(
+                        { BadgeText(score + AnnotatedString(" ") + reason) },
+                        { TwoLines(score + isDraw, why) },
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun BadgeRow(content: @Composable RowScope.() -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp), content = content)
+}
+
+@Composable
+private fun BadgeText(text: AnnotatedString, modifier: Modifier = Modifier) {
+    Text(text, modifier, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** The compact form of a long state: two small lines in the height of one. */
+@Composable
+private fun TwoLines(top: AnnotatedString, bottom: AnnotatedString, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(top, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(bottom, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Shows [full] if it fits the width on offer, otherwise [compact]. */
+@Composable
+private fun FirstThatFits(full: @Composable () -> Unit, compact: @Composable () -> Unit) {
+    Layout(contents = listOf(full, compact)) { (fulls, compacts), constraints ->
+        val fits = fulls.single().maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
+        val placeable = (if (fits) fulls else compacts).single().measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+}
+
+private const val DRAW_BY = "Draw by "
 
 /** Three dots that bounce in turn. */
 @Composable
@@ -166,5 +201,5 @@ fun turnStateOf(status: GameStatus, sideToMove: Color, thinking: Boolean, lastSa
         else TurnState.ToMove(sideToMove, inCheck = lastSan?.endsWith("+") == true)
     is GameStatus.Checkmate -> TurnState.Checkmate(status.winner)
     GameStatus.Stalemate -> TurnState.Drawn("Stalemate")
-    is GameStatus.Draw -> TurnState.Drawn("Draw by ${status.reason}")
+    is GameStatus.Draw -> TurnState.Drawn(DRAW_BY + status.reason)
 }
