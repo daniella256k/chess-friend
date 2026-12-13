@@ -47,7 +47,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -130,19 +135,47 @@ private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEn
         val sideWidth = 210.dp
         val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight())
-            if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight())
+            // A press here ends typing in the coach's question field, so the arrow keys step through the moves again.
+            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight().clearFocusOnPress())
+            if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight().clearFocusOnPress())
             CoachPanel(controller, onOpenSettings = onOpenSettings, modifier = Modifier.width(coachWidth).fillMaxHeight())
         }
     }
 }
 
+/**
+ * The left and right arrow keys step through the moves. For the window's
+ * unhandled keys: a text field being typed in keeps its arrows to itself.
+ */
+fun AppController.onStepKey(e: KeyEvent): Boolean {
+    if (e.type != KeyEventType.KeyDown || e.isCtrlPressed || e.isAltPressed || e.isShiftPressed || e.isMetaPressed) return false
+    when (e.key) {
+        Key.DirectionLeft -> stepBack()
+        Key.DirectionRight -> stepForward()
+        else -> return false
+    }
+    return true
+}
+
 /** Where the field being edited sits (in root coordinates), or null when nothing is being edited. */
 private val LocalEditingBounds = staticCompositionLocalOf<MutableState<Rect?>> { mutableStateOf(null) }
 
+/** Takes the focus from any text field on a press, except one on the Elo field being edited. */
+@Composable
+private fun Modifier.clearFocusOnPress(): Modifier {
+    val focusManager = LocalFocusManager.current
+    val editing = LocalEditingBounds.current
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (editing.value == null) focusManager.clearFocus()
+        }
+    }
+}
+
 @Composable
 private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, onPastePgn: () -> Unit, modifier: Modifier) {
-    val board = controller.board
+    val board = controller.shown
     val settings = controller.settings
     Column(modifier) {
         // Takes all spare height (the board stays at its top), so the controls sit at the bottom of the window.
@@ -184,7 +217,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
         if (compact) {
             // No room for the moves column: a one-line strip under the board instead.
             Spacer(Modifier.height(8.dp))
-            MoveStrip(controller.board.moves, controller.moveClasses, controller.currentInsight, controller.board.opening, engineShown, onToggleEngine)
+            MoveStrip(controller, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(12.dp))
         GameControls(controller, onPastePgn)
@@ -193,10 +226,8 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
 
 @Composable
 private fun StatusLine(controller: AppController, modifier: Modifier) {
-    val board = controller.board
-    val turn = turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        TurnBadge(turn)
+        TurnBadge(turnStateOf(controller))
         val problem = controller.engineProblem
         val isError = problem != null
         val engineText = problem ?: (controller.engineStatus as? EngineStatus.Ready)?.name ?: "Starting engine"
@@ -215,7 +246,7 @@ private fun GameControls(controller: AppController, onPastePgn: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     ShrinkRow(Modifier.fillMaxWidth()) {
-        RowButton("Undo", controller::undo, enabled = hasMoves)
+        RowButton("Undo", controller::undo, enabled = controller.canUndo)
         Box {
             var menu by remember { mutableStateOf(false) }
             RowButton("PGN \u25BE", { menu = true })
@@ -331,10 +362,10 @@ private fun EloField(elo: Int, range: IntRange, fontSize: TextUnit, onCommit: (I
 @Composable
 private fun SideColumn(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit, modifier: Modifier) {
     Column(modifier) {
-        OpeningLabel(controller.board.opening, Modifier.fillMaxWidth().padding(bottom = 8.dp))
+        OpeningLabel(controller.shown.opening, Modifier.fillMaxWidth().padding(bottom = 8.dp))
         SectionTitle("Moves")
-        MoveList(controller.board.moves, controller.moveClasses, Modifier.weight(1f).fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
+        MoveList(controller.board.moves, controller.moveClasses, controller.shown.moves.size, controller::view, Modifier.weight(1f).fillMaxWidth())
+        StepArrows(controller.canStepBack, controller.canStepForward, controller::stepBack, controller::stepForward, Modifier.fillMaxWidth().padding(vertical = 6.dp))
         SectionTitle("Engine", expanded = engineShown, onToggle = onToggleEngine)
         if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
     }

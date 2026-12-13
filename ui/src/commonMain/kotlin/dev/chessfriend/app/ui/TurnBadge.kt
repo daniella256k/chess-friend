@@ -45,6 +45,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chessfriend.app.AppController
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.GameStatus
 import dev.chessfriend.core.Piece
@@ -57,6 +58,8 @@ sealed interface TurnState {
     data class Thinking(val side: Color, val opponent: String) : TurnState
     data class Checkmate(val winner: Color) : TurnState
     data class Drawn(val reason: String) : TurnState
+    /** An earlier position is on screen: the one after [move], or the start when null. */
+    data class LookingBack(val move: String?) : TurnState
 }
 
 private val Gold = UiColor(0xFFE0B97A)
@@ -70,7 +73,7 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
         is TurnState.ToMove -> if (state.inCheck) CheckRed else Gold
         is TurnState.Thinking -> scheme.tertiary
         is TurnState.Checkmate -> Gold
-        is TurnState.Drawn -> scheme.secondary
+        is TurnState.Drawn, is TurnState.LookingBack -> scheme.secondary
     }
     val shape = TurnBadgeShape
     Box(
@@ -97,6 +100,13 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
                     if (s.inCheck) FirstThatFits({ BadgeRow { BadgeText(toMove); BadgeText(check) } }, { TwoLines(check, toMove) })
                     else BadgeText(toMove)
                 }
+                is TurnState.LookingBack -> BadgeText(
+                    if (s.move == null) AnnotatedString("Start position", SpanStyle(color = scheme.onSurface))
+                    else buildAnnotatedString {
+                        withStyle(SpanStyle(color = scheme.onSurface)) { append("After ") }
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append(s.move) }
+                    },
+                )
                 is TurnState.Thinking -> {
                     val name = AnnotatedString(s.opponent, SpanStyle(fontWeight = FontWeight.Bold, color = accent))
                     val thinking = buildAnnotatedString {
@@ -193,6 +203,13 @@ private fun Sparkle(color: UiColor) {
         Spacer(Modifier.width(1.dp))
         Text("✦", color = color, fontSize = 14.sp, modifier = Modifier.graphicsLayer { scaleX = s; scaleY = s; rotationZ = (s - 0.7f) * 60f })
     }
+}
+
+/** The badge for what's on screen: the game's state, or the move reached while looking back. */
+fun turnStateOf(controller: AppController): TurnState {
+    val board = controller.board
+    return if (controller.lookingBack) TurnState.LookingBack(controller.shown.lastMove?.numberedSan)
+    else turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san)
 }
 
 fun turnStateOf(status: GameStatus, sideToMove: Color, thinking: Boolean, opponent: String, lastSan: String?): TurnState = when (status) {

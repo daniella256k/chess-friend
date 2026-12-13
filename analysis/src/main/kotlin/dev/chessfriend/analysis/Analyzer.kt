@@ -42,8 +42,13 @@ class Analyzer(
      */
     private val searchLock = Mutex()
 
+    private fun key(fen: String) = "${settings.limits}|${settings.multiPv}|$fen"
+
+    /** The insight for [fen] if it's already known; never searches. */
+    fun cached(fen: String): PositionInsight? = synchronized(cache) { cache[key(fen)] }
+
     suspend fun position(fen: String): PositionInsight {
-        val key = "${settings.limits}|${settings.multiPv}|$fen"
+        val key = key(fen)
         synchronized(cache) { cache[key] }?.let { return it }
         return searchLock.withLock {
             synchronized(cache) { cache[key] }?.let { return@withLock it }

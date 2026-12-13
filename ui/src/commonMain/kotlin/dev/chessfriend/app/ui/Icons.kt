@@ -17,6 +17,8 @@ object AppIcons {
     val More = line("More", "M5 12h.01M12 12h.01M19 12h.01", width = 3.2f)
     val Settings = line("Settings", gearPath())
     val Back = line("Back", "m15 5-7 7 7 7")
+    val Previous = line("Previous move", "m15 5-7 7 7 7", width = 3f)
+    val Next = line("Next move", "m9 5 7 7-7 7", width = 3f)
     val Send = line("Send", "M4 12h14M13 6l6 6-6 6")
 
     /** A cog: eight flat-topped teeth around a ring, with a hole in the middle. */

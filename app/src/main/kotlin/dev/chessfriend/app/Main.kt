@@ -10,6 +10,7 @@ import androidx.compose.ui.window.rememberWindowState
 import dev.chessfriend.app.ui.App
 import dev.chessfriend.app.ui.loadLogoPainter
 import dev.chessfriend.app.ui.logoIconImages
+import dev.chessfriend.app.ui.onStepKey
 import dev.chessfriend.config.WindowSettings
 
 fun main() {
@@ -35,6 +36,7 @@ fun main() {
             title = "Chess Friend",
             icon = logo,
             state = state,
+            onKeyEvent = controller::onStepKey,
         ) {
             LaunchedEffect(Unit) {
                 window.minimumSize = java.awt.Dimension(WindowSettings.MIN_WIDTH, WindowSettings.MIN_HEIGHT)

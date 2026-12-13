@@ -89,7 +89,7 @@ fun CoachPanel(
         }
         Spacer(Modifier.height(8.dp))
         ShrinkRow(Modifier.fillMaxWidth()) {
-            RowButton("Review Last Move", controller::reviewLastMove, enabled = controller.board.moves.isNotEmpty() && !controller.coachBusy)
+            RowButton("Review Last Move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy)
             RowButton("Assess Position", controller::reviewPosition, enabled = !controller.coachBusy)
             if (controller.coachBusy) RowButton("Stop", controller::stopCoach, style = RowButtonStyle.Text)
             else RowButton("Clear Chat", controller::clearChat, enabled = entries.isNotEmpty(), style = RowButtonStyle.Text)

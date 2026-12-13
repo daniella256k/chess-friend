@@ -146,7 +146,7 @@ private fun PlayScreen(
     onPastePgn: () -> Unit,
 ) {
     val onOpenCoach = sheet::open
-    val board = controller.board
+    val board = controller.shown
     val settings = controller.settings
     val topColor = if (controller.flipped) Color.WHITE else Color.BLACK
     // No eval to show without an engine; the bar would sit at 50/50.
@@ -155,7 +155,7 @@ private fun PlayScreen(
         TopBar(controller, onOpenOptions, onOpenSettings)
         // The board gets what's left after the bars, the move strip and a usable coach card.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val besideBoard = (if (showEval) 20.dp else 0.dp) + 48.dp + 76.dp
+            val besideBoard = (if (showEval) 20.dp else 0.dp) + 48.dp + 98.dp
             val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - 110.dp).coerceAtLeast(160.dp)
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -171,7 +171,7 @@ private fun PlayScreen(
                     CapturedStrip(board.moves, topColor.opposite, Modifier.width(boardSide).height(20.dp))
                 }
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    MoveStrip(board.moves, controller.moveClasses, controller.currentInsight, board.opening, engineShown, onToggleEngine)
+                    MoveStrip(controller, engineShown, onToggleEngine)
                 }
                 CoachPeek(controller, sheet, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp))
             }
@@ -186,13 +186,12 @@ private fun PlayScreen(
 
 @Composable
 private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenSettings: () -> Unit) {
-    val board = controller.board
     val play = controller.settings.play
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             // The badge only gets what the buttons leave, so a long state can't push them off the screen.
             Box(Modifier.weight(1f).padding(end = 4.dp)) {
-                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san), Modifier.height(32.dp))
+                TurnBadge(turnStateOf(controller), Modifier.height(32.dp))
             }
             // The game mode, as on desktop's play buttons: filled against the computer, outlined in free play.
             val label = if (play.vsEngine) "Vs ${play.opponent.displayName} · ${play.elo}" else play.opponent.displayName
@@ -312,7 +311,7 @@ private fun plainPreview(markdown: String): String =
 @Composable
 private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: BoardSlots, progress: () -> Float, onOpenSettings: () -> Unit) {
     val onClose = sheet::close
-    val board = controller.board
+    val board = controller.shown
     Column(Modifier.fillMaxSize()) {
         // Dragging the top row down pulls the sheet back down, like the handle.
         Row(
@@ -323,7 +322,7 @@ private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: Boa
             Spacer(Modifier.size(132.dp).onGloballyPositioned { slots.coach = it.boundsInRoot() })
             Spacer(Modifier.width(14.dp))
             Column(Modifier.graphicsLayer { alpha = progress() }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TurnBadge(turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san), Modifier.height(32.dp))
+                TurnBadge(turnStateOf(controller), Modifier.height(32.dp))
                 val insight = controller.currentInsight
                 insight?.lines?.firstOrNull()?.let {
                     Text("${it.eval.display()} · depth ${insight.depth}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -370,7 +369,7 @@ private fun MorphingBoard(controller: AppController, sheet: CoachSheet, slots: B
     val from = slots.play ?: return
     val to = slots.coach ?: from
     val rect = lerp(from, to, p).translate(-slots.origin)
-    val board = controller.board
+    val board = controller.shown
     val settings = controller.settings
     val side = with(LocalDensity.current) { rect.width.toDp() }
     val atRest = p == 0f
@@ -459,8 +458,8 @@ private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPast
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
-        BarItem(AppIcons.Undo, "Undo", hasMoves, controller::undo)
-        BarItem(AppIcons.Review, "Review", hasMoves && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
+        BarItem(AppIcons.Undo, "Undo", controller.canUndo, controller::undo)
+        BarItem(AppIcons.Review, "Review", controller.canReview && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
         BarItem(AppIcons.Swap, "Swap side", true, controller::swapSide)
         BarItem(AppIcons.New, "New game", true, controller::newGame)
         Box {

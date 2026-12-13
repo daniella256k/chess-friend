@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
-/** What the board shows. Rebuilt after every change to the game. */
+/** A position of the game and how it was reached. Rebuilt after every change to the game. */
 data class BoardUi(
     val fen: String,
     val moves: List<MoveRecord>,
@@ -130,8 +130,17 @@ class AppController(
         private set
 
     private var game = Game()
+    /** The game as it stands, at its latest move. */
     var board by mutableStateOf(snapshot())
         private set
+    /** How many moves the player has stepped to while looking back; null at the latest move. */
+    private var viewedPly by mutableStateOf<Int?>(null)
+    /** What the screen shows: [board], or an earlier position while [lookingBack]. */
+    var shown by mutableStateOf(board)
+        private set
+    /** True while an earlier position is on screen. The game itself is untouched, and carries on meanwhile. */
+    val lookingBack: Boolean
+        get() = viewedPly != null
     /** The board always faces the player's colour, in free play too. */
     val flipped: Boolean
         get() = settings.play.playerColor == Color.BLACK
@@ -153,7 +162,7 @@ class AppController(
         }
     var engineThinking by mutableStateOf(false)
         private set
-    /** Insight for the position on the board (eval bar, engine lines). */
+    /** Insight for the position on screen (eval bar, engine lines). */
     var currentInsight by mutableStateOf<PositionInsight?>(null)
         private set
     var moveClasses by mutableStateOf<Map<Int, MoveClass>>(emptyMap())
@@ -211,13 +220,13 @@ class AppController(
 
     // game actions
 
-    /** The player that the coach addresses: the human's colour vs the engine, otherwise whoever moved. */
-    val playerColor: Color
-        get() = if (settings.play.vsEngine) settings.play.playerColor else board.lastMove?.color ?: Color.WHITE
+    /** The player that the coach addresses: the human's colour vs the engine, otherwise whoever moved last [at] that point. */
+    private fun playerColor(at: BoardUi): Color =
+        if (settings.play.vsEngine) settings.play.playerColor else at.lastMove?.color ?: Color.WHITE
 
-    /** True while the board takes the human's moves: not during the engine's turn. The coach never locks it. */
+    /** True while the board takes the human's moves: not during the engine's turn, nor while looking back. The coach never locks it. */
     val humanToMove: Boolean
-        get() = !board.status.isOver && !engineThinking &&
+        get() = !lookingBack && !board.status.isOver && !engineThinking &&
             (!settings.play.vsEngine || board.sideToMove == settings.play.playerColor || !opponentReady)
 
     fun onUserMove(from: Square, to: Square) {
@@ -235,6 +244,24 @@ class AppController(
         pendingPromotion = null
         if (type != null) playHuman(UciMove(from, to, type))
     }
+
+    /**
+     * Shows the position after the first [ply] moves (0 is the start) without
+     * changing the game. The last one is the game itself, ready to play on.
+     */
+    fun view(ply: Int) {
+        val target = ply.coerceIn(0, game.moves.size)
+        if (target == shown.moves.size) return
+        pendingPromotion = null
+        viewedPly = target.takeIf { it < game.moves.size }
+        refreshShown()
+    }
+
+    val canStepBack: Boolean get() = shown.moves.isNotEmpty()
+    val canStepForward: Boolean get() = lookingBack
+
+    fun stepBack() = view(shown.moves.size - 1)
+    fun stepForward() = view(shown.moves.size + 1)
 
     fun newGame() {
         replaceGame(Game())
@@ -260,6 +287,7 @@ class AppController(
         pendingPromotion = null
         gameGeneration++
         game = new
+        viewedPly = null
         moveInsights.invalidate()
         moveClasses = emptyMap()
         reviewedPlies = game.moves.size
@@ -275,7 +303,11 @@ class AppController(
         analyseGame()
     }
 
+    /** Not while looking back: it would take back moves that aren't on screen. */
+    val canUndo: Boolean get() = !lookingBack && board.moves.isNotEmpty()
+
     fun undo() {
+        if (!canUndo) return
         cancelGameJobs()
         // Against the engine, take back the engine's reply too so it's the player's turn again.
         game.undo()?.let { forget(it) }
@@ -353,6 +385,7 @@ class AppController(
 
     /** Reviews every move since the last finished review, in one short reply. */
     private fun startLiveReview() {
+        val at = board
         val moves = game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size))
         if (moves.none { isStudentMove(it) }) return
         val upTo = game.moves.size
@@ -362,8 +395,8 @@ class AppController(
             val insights = moves.map { insightFor(it) }
             val worst = insights.filter { isStudentMove(it.move) }.maxOfOrNull { it.classification }
             update(entryId) { it.copy(classification = worst.takeIf { analyzer.hasEngine }) }
-            val brief = brief(insights.last().after, null, null, batch = insights, showCurrentLines = false)
-            brief to session.reviewBatch(brief, movetext(moves), playerColor.displayName, tag = entryId)
+            val brief = brief(at, insights.last().after, null, null, batch = insights, showCurrentLines = false)
+            brief to session.reviewBatch(brief, movetext(moves), playerColor(at).displayName, tag = entryId)
         }
     }
 
@@ -437,7 +470,7 @@ class AppController(
                 // An invalidation since we started means this came from the old analyzer or settings.
                 if (generation != gameGeneration || analysisGeneration != moveInsights.generation) return@launch
                 if (analyzer.hasEngine) moveClasses = moveClasses + (record.ply to insight.classification)
-                if (game.position.fen == record.fenAfter) currentInsight = insight.after
+                if (shown.fen == record.fenAfter) currentInsight = insight.after
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -475,10 +508,10 @@ class AppController(
     }
 
     private fun refreshEval() {
-        val fen = game.position.fen
+        val fen = shown.fen
         evalJob?.cancel()
         evalJob = scope.launch {
-            runCatching { analyzer.position(fen) }.getOrNull()?.let { if (game.position.fen == fen) currentInsight = it }
+            runCatching { analyzer.position(fen) }.getOrNull()?.let { if (shown.fen == fen) currentInsight = it }
         }
     }
 
@@ -503,7 +536,14 @@ class AppController(
     private fun refresh() {
         scheduleSave()
         board = snapshot()
-        currentInsight = currentInsight?.takeIf { it.fen == board.fen }
+        refreshShown()
+    }
+
+    /** Brings [shown] and its insight in line with the game and [viewedPly]. */
+    private fun refreshShown() {
+        shown = viewedPly?.let { snapshotAt(it) } ?: board
+        // Analysed positions show their eval at once, so stepping through a game doesn't flicker.
+        currentInsight = currentInsight?.takeIf { it.fen == shown.fen } ?: analyzer.cached(shown.fen)
         if (currentInsight == null) refreshEval()
     }
 
@@ -512,21 +552,37 @@ class AppController(
         opening = if (game.moves.isEmpty()) null else Openings.classify(game),
     )
 
-    // coach
+    /** The game as it stood after its first [ply] moves. */
+    private fun snapshotAt(ply: Int): BoardUi {
+        val moves = game.moves.take(ply)
+        val fens = listOf(game.startFen) + moves.map { it.fenAfter }
+        val position = Position(fens.last())
+        return BoardUi(
+            position.fen, moves, position.sideToMove, position.status, moves.lastOrNull(),
+            opening = if (moves.isEmpty()) null else Openings.classify(fens),
+        )
+    }
+
+    // coach: what the player asks for is about the position on screen; live reviews follow the game itself
+
+    /** Whether there's a move for [reviewLastMove] to review. */
+    val canReview: Boolean get() = lastPlayerMove(shown) != null
 
     fun reviewLastMove() {
-        val last = lastPlayerMove() ?: return
-        val reply = replyTo(last)
-        pendingReview?.cancel()
-        val upTo = game.moves.size
-        coachJob = startMoveReview(last, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { reply }
+        val at = shown
+        val last = lastPlayerMove(at) ?: return
+        // While looking back, moves still waiting for their live review keep waiting.
+        val upTo = if (lookingBack) 0 else game.moves.size
+        if (!lookingBack) pendingReview?.cancel()
+        coachJob = startMoveReview(at, last, replyTo(last, at)) { reviewedPlies = maxOf(reviewedPlies, upTo) }
     }
 
     fun reviewPosition() {
-        pendingReview?.cancel()
-        coachJob = launchCoach(EntryKind.POSITION_REVIEW, "Position review") {
-            val brief = briefForNow()
-            brief to session.reviewPosition(brief, playerColor.displayName)
+        if (!lookingBack) pendingReview?.cancel()
+        val at = shown
+        coachJob = launchCoach(EntryKind.POSITION_REVIEW, "Position review", aboutPlies = at.moves.size) {
+            val brief = briefFor(at)
+            brief to session.reviewPosition(brief, playerColor(at).displayName)
         }
     }
 
@@ -538,15 +594,16 @@ class AppController(
     }
 
     private fun answer(question: String) {
-        coachJob = launchCoach(EntryKind.ANSWER, "Coach") {
-            val brief = briefForNow()
-            brief to session.question(brief, question, playerColor.displayName)
+        val at = shown
+        coachJob = launchCoach(EntryKind.ANSWER, "Coach", aboutPlies = at.moves.size) {
+            val brief = briefFor(at)
+            brief to session.question(brief, question, playerColor(at).displayName)
         }
     }
 
     /**
      * Asks again for a reply that failed, was stopped or was cut off: the
-     * entry is replaced by a fresh one for the game as it is now.
+     * entry is replaced by a fresh one for the position on screen now.
      */
     fun retry(id: Long) {
         val index = coachEntries.indexOfFirst { it.id == id }
@@ -558,7 +615,7 @@ class AppController(
             EntryKind.POSITION_REVIEW -> reviewPosition()
             EntryKind.MOVE_REVIEW ->
                 // Moves not yet reviewed are what it was about; otherwise review the last move again.
-                if (game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size)).any { isStudentMove(it) }) {
+                if (!lookingBack && game.moves.drop(reviewedPlies.coerceAtMost(game.moves.size)).any { isStudentMove(it) }) {
                     pendingReview?.cancel()
                     startLiveReview()
                 } else reviewLastMove()
@@ -578,11 +635,9 @@ class AppController(
         scheduleSave()
     }
 
-    /** Reviews [record] together with the opponent's reply, which [awaitReply] supplies (it may still be on its way). */
-    private fun startMoveReview(record: MoveRecord, onDone: () -> Unit, awaitReply: suspend () -> MoveRecord?): Job =
+    /** Reviews [record] together with the opponent's [reply], if there is one, as the game stood [at] that point. */
+    private fun startMoveReview(at: BoardUi, record: MoveRecord, reply: MoveRecord?, onDone: () -> Unit): Job =
         launchCoach(EntryKind.MOVE_REVIEW, "Review of ${record.numberedSan}", coversPlies = record.ply + 1, onDone = onDone) { entryId ->
-            if (settings.play.vsEngine && !game.status.isOver) update(entryId) { it.copy(status = "Waiting for ${settings.play.opponent.displayName}'s reply") }
-            val reply = awaitReply()
             update(entryId) {
                 it.copy(
                     title = if (reply != null) "Review of ${record.numberedSan} ${if (reply.color == Color.BLACK) reply.san else reply.numberedSan}" else it.title,
@@ -592,7 +647,7 @@ class AppController(
             val insight = insightFor(record)
             val replyInsight = reply?.let { insightFor(it) }
             update(entryId) { it.copy(classification = insight.classification.takeIf { analyzer.hasEngine }) }
-            val brief = brief(replyInsight?.after ?: insight.after, insight, replyInsight)
+            val brief = brief(at, replyInsight?.after ?: insight.after, insight, replyInsight)
             brief to session.reviewMove(brief, record.numberedSan, record.color.displayName, reply?.numberedSan, tag = entryId)
         }
 
@@ -600,13 +655,15 @@ class AppController(
      * Runs one coach turn into a new entry. [prepare] computes the brief and
      * returns the stream; anything it throws lands in the entry as an error.
      * [onDone] runs only when the reply finishes. A [live] review is the one
-     * the student's next move interrupts.
+     * the student's next move interrupts. [aboutPlies] is how far into the
+     * game the turn looks: undoing past that stops it.
      */
     private fun launchCoach(
         kind: EntryKind,
         title: String,
         live: Boolean = false,
         coversPlies: Int? = null,
+        aboutPlies: Int = coversPlies ?: game.moves.size,
         onDone: () -> Unit = {},
         prepare: suspend (entryId: Long) -> Pair<String, kotlinx.coroutines.flow.Flow<LlmEvent>>,
     ): Job {
@@ -616,7 +673,7 @@ class AppController(
         val id = ids.incrementAndGet()
         coachEntries += CoachEntry(id, kind, title, streaming = true, coversPlies = coversPlies)
         activeCoachEntry = id
-        activeCoachPlies = coversPlies ?: game.moves.size
+        activeCoachPlies = aboutPlies
         autoReviewEntry = if (live) id else null
         coachBusy = true
         return scope.launch {
@@ -686,29 +743,30 @@ class AppController(
         if (index >= 0) coachEntries[index] = change(coachEntries[index])
     }
 
-    private fun lastPlayerMove(): MoveRecord? =
-        game.moves.lastOrNull { !settings.play.vsEngine || it.color == settings.play.playerColor }
+    private fun lastPlayerMove(at: BoardUi): MoveRecord? =
+        at.moves.lastOrNull { !settings.play.vsEngine || it.color == settings.play.playerColor }
 
     /** The opponent's move right after [record], when it has been played and we're playing the engine. */
-    private fun replyTo(record: MoveRecord): MoveRecord? =
-        if (settings.play.vsEngine) game.moves.getOrNull(record.ply + 1) else null
+    private fun replyTo(record: MoveRecord, at: BoardUi): MoveRecord? =
+        if (settings.play.vsEngine) at.moves.getOrNull(record.ply + 1) else null
 
-    /** Brief for questions and position reviews: the board as it is, plus the student's last move and its reply. */
-    private suspend fun briefForNow(): String {
-        val last = lastPlayerMove()
+    /** Brief for questions and position reviews: the position [at] hand, plus the student's last move before it and its reply. */
+    private suspend fun briefFor(at: BoardUi): String {
+        val last = lastPlayerMove(at)
         val insight = last?.let { insightFor(it) }
-        val reply = last?.let { replyTo(it) }?.let { insightFor(it) }
-        return brief(analyzer.position(game.position.fen), insight, reply)
+        val reply = last?.let { replyTo(it, at) }?.let { insightFor(it) }
+        return brief(at, analyzer.position(at.fen), insight, reply)
     }
 
     private fun brief(
+        at: BoardUi,
         current: PositionInsight,
         reviewed: MoveInsight?,
         reply: MoveInsight?,
         batch: List<MoveInsight> = emptyList(),
         showCurrentLines: Boolean = true,
     ): String {
-        val player = reviewed?.move?.color ?: playerColor
+        val player = reviewed?.move?.color ?: playerColor(at)
         val play = settings.play
         val opponent = when (play.opponent) {
             Opponent.STOCKFISH -> "Stockfish limited to about ${play.engineElo} Elo, so it can make weaker moves on purpose"
@@ -717,7 +775,7 @@ class AppController(
             Opponent.FREE_PLAY -> null
         }
         return briefBuilder.build(
-            BriefInput(player, game.moves.toList(), game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = board.opening, gameStatus = board.status),
+            BriefInput(player, at.moves, game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = at.opening, gameStatus = at.status),
         )
     }
 
@@ -910,6 +968,7 @@ class AppController(
         session.restore(history)
         ids.set(maxOf(entries.maxOfOrNull { it.id } ?: 0, history.maxOfOrNull { it.first ?: 0 } ?: 0))
         board = snapshot()
+        shown = board
     }
 
     /** The app left the screen: save now, as the system may end it at any moment from here. */

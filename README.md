@@ -34,6 +34,10 @@ You play a game, against Stockfish, against Maia or both sides yourself. After e
 
 Evaluations, move marks and engine lines always come from Stockfish, whoever you play.
 
+### ⏪ Step through any game
+
+The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay. While you look back, the coach's reviews and answers are about the position on screen.
+
 ### 🔍 No guessing at the board
 
 The LLM never has to read the board on its own. Each request carries a **brief** worked out by the engine and the rules library:

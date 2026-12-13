@@ -16,6 +16,8 @@ object Palette {
     val selected = Color(0x8814551E)
     val check = Color(0xCCE0402F)
     val legalDot = Color(0x44000000)
+    /** A step arrow with nowhere to go: greyed, yet still visible. */
+    val stepDisabled = Color(0xFF7D736A)
 
     fun forClass(c: MoveClass): Color = when (c) {
         MoveClass.BEST -> Color(0xFF7FB65A)

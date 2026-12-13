@@ -14,21 +14,31 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -37,9 +47,11 @@ import androidx.compose.ui.unit.sp
 import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.analysis.PositionInsight
 import dev.chessfriend.analysis.WinChance
+import dev.chessfriend.app.AppController
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.MoveRecord
 import dev.chessfriend.core.OpeningMatch
+import androidx.compose.ui.graphics.Color as UiColor
 
 /** Vertical eval bar: White's share is White's win chance. */
 @Composable
@@ -74,23 +86,40 @@ fun EvalBar(insight: PositionInsight?, flipped: Boolean, modifier: Modifier = Mo
     }
 }
 
+/**
+ * The moves, two to a row. The one that led to the position on screen is
+ * marked ([shownPlies] counts the moves up to it) and kept in view; a click
+ * on any move calls [onView] with the count up to that one.
+ */
 @Composable
-fun MoveList(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, modifier: Modifier = Modifier) {
+fun MoveList(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, shownPlies: Int, onView: (Int) -> Unit, modifier: Modifier = Modifier) {
     val rows = remember(moves) { moves.groupBy { it.moveNumber }.toList() }
     val listState = rememberLazyListState()
-    LaunchedEffect(rows.size) { if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex) }
+    LaunchedEffect(shownPlies) {
+        if (rows.isEmpty()) return@LaunchedEffect
+        val row = rows.indexOfFirst { (_, pair) -> pair.any { it.ply == shownPlies - 1 } }.coerceAtLeast(0)
+        val layout = listState.layoutInfo
+        val visible = layout.visibleItemsInfo.filter { it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset }
+        when {
+            visible.any { it.index == row } -> {}
+            // Below the visible rows: bring it to the bottom edge, so stepping forward moves one row at a time.
+            visible.isNotEmpty() && row > visible.last().index ->
+                listState.animateScrollToItem(row, visible.last().size - (layout.viewportEndOffset - layout.viewportStartOffset))
+            else -> listState.animateScrollToItem(row)
+        }
+    }
     LazyColumn(modifier, state = listState) {
         itemsIndexed(rows) { index, (number, pair) ->
             Row(
                 Modifier.fillMaxWidth()
                     .background(if (index % 2 == 0) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("$number.", Modifier.width(34.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 // A pasted game can start with Black to move.
                 if (pair.first().color == Color.BLACK) Text("...", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                pair.forEach { m -> MoveCell(m, classes[m.ply], Modifier.weight(1f)) }
+                pair.forEach { m -> Box(Modifier.weight(1f)) { MoveCell(m, classes[m.ply], shown = m.ply == shownPlies - 1, onView) } }
                 if (pair.last().color == Color.WHITE) Spacer(Modifier.weight(1f))
             }
         }
@@ -98,12 +127,43 @@ fun MoveList(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, modifier: Mo
 }
 
 @Composable
-private fun MoveCell(m: MoveRecord, c: MoveClass?, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(m.san, fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+private fun MoveCell(m: MoveRecord, c: MoveClass?, shown: Boolean, onView: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier.clip(RoundedCornerShape(5.dp))
+            .background(if (shown) scheme.primaryContainer else UiColor.Transparent)
+            .clickable { onView(m.ply + 1) }
+            .semantics { selected = shown }
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            m.san, fontFamily = FontFamily.Monospace, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            color = if (shown) scheme.onPrimaryContainer else scheme.onSurface,
+        )
         if (c != null && c.symbol.isNotEmpty()) {
-            Text(" ${c.symbol}", color = Palette.forClass(c), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(" ${c.symbol}", color = Palette.forClass(c), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
         }
+    }
+}
+
+/** Steps to the previous or next move. The whole of [modifier]'s area takes the press; [bias] shifts the arrow inside it. */
+@Composable
+private fun StepArrow(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier, bias: Float = 0f) {
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick),
+        contentAlignment = BiasAlignment(bias, 0f),
+    ) {
+        Icon(icon, label, Modifier.size(26.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else Palette.stepDisabled)
+    }
+}
+
+/** The arrows under the move list, each taking half the width and set a little towards its side. */
+@Composable
+fun StepArrows(canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.height(36.dp)) {
+        StepArrow(AppIcons.Previous, "Previous move", canBack, onBack, Modifier.weight(1f).fillMaxHeight(), bias = -0.35f)
+        StepArrow(AppIcons.Next, "Next move", canForward, onForward, Modifier.weight(1f).fillMaxHeight(), bias = 0.35f)
     }
 }
 
@@ -181,23 +241,46 @@ private fun OpeningLine(match: OpeningMatch?) {
     )
 }
 
-/** Moves and the engine's best line in two single lines, for narrow windows. */
+/**
+ * Moves and the engine's best line in two single lines, for phones and narrow
+ * windows. The moves swipe sideways between two fixed arrows; swiping only
+ * looks through them, a tap on one shows its position.
+ */
 @Composable
-fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: PositionInsight?, opening: OpeningMatch?, engineShown: Boolean, onToggleEngine: () -> Unit) {
+fun MoveStrip(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit) {
+    val moves = controller.board.moves
+    val classes = controller.moveClasses
+    val shownPlies = controller.shown.moves.size
     val scroll = rememberScrollState()
-    LaunchedEffect(moves.size) { scroll.scrollTo(scroll.maxValue) }
+    // Where each move sits in the row, so the one on screen can be scrolled to the middle.
+    val spans = remember { mutableMapOf<Int, IntRange>() }
+    LaunchedEffect(shownPlies) {
+        // A move just played has no place until it's been laid out.
+        withFrameNanos {}
+        val span = spans[shownPlies - 1]
+        val target = if (shownPlies == 0 || span == null) 0 else (span.first + span.last - scroll.viewportSize) / 2
+        scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue))
+    }
     Column(Modifier.fillMaxWidth()) {
-        OpeningLine(opening)
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
-            if (moves.isEmpty()) Text("No moves yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            moves.forEach { m ->
-                if (m.color == Color.WHITE || m.ply == 0) Text(if (m.color == Color.WHITE) "${m.moveNumber}. " else "${m.moveNumber}... ", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(m.san, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                classes[m.ply]?.takeIf { it.symbol.isNotEmpty() }?.let { c ->
-                    Text(c.symbol, color = Palette.forClass(c), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        OpeningLine(controller.shown.opening)
+        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepArrow(AppIcons.Previous, "Previous move", controller.canStepBack, controller::stepBack, Modifier.width(44.dp).fillMaxHeight(), bias = -0.6f)
+            Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+                if (moves.isEmpty()) Text("No moves yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                moves.forEach { m ->
+                    if (m.color == Color.WHITE || m.ply == 0) {
+                        Text(
+                            if (m.color == Color.WHITE) "${m.moveNumber}." else "${m.moveNumber}...", Modifier.padding(start = 6.dp),
+                            fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    MoveCell(
+                        m, classes[m.ply], shown = m.ply == shownPlies - 1, controller::view,
+                        Modifier.onPlaced { val x = it.positionInParent().x.toInt(); spans[m.ply] = x..x + it.size.width },
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
             }
+            StepArrow(AppIcons.Next, "Next move", controller.canStepForward, controller::stepForward, Modifier.width(44.dp).fillMaxHeight(), bias = 0.6f)
         }
         // A caret header like the desktop sidebar's: it stays put, so it can always close what it opened.
         Text(
@@ -205,6 +288,6 @@ fun MoveStrip(moves: List<MoveRecord>, classes: Map<Int, MoveClass>, insight: Po
             Modifier.clickable(onClick = onToggleEngine).padding(top = 6.dp, bottom = 4.dp, end = 24.dp),
             fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (engineShown) EngineLines(insight, Modifier.fillMaxWidth())
+        if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
     }
 }
