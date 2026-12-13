@@ -44,12 +44,15 @@ import java.util.concurrent.ConcurrentHashMap
  *    with a 400, the group the error names (else the first present) is left
  *    out and the request retried; once a retry is accepted, what was left
  *    out is remembered for the session, so later requests skip it at once.
- *  - 429s are retried with Retry-After or exponential backoff.
+ *  - 429s are retried with Retry-After or exponential backoff, waiting 30
+ *    seconds in all at most before the error is shown.
  *  - Usage is requested via stream_options so we can show token counts.
  */
 class OpenAiCompatibleProvider(
     private val config: ProviderConfig,
     private val client: HttpClient = defaultClient(),
+    /** The most time one request spends waiting out rate limits, all its retries together. */
+    private val maxRateLimitWaitMs: Long = 30_000,
 ) : LlmProvider {
     override val kind: ProviderKind get() = config.kind
     private val baseUrl = config.baseUrl.trimEnd('/')
@@ -62,6 +65,7 @@ class OpenAiCompatibleProvider(
         // Left out of this request so far; remembered only if that gets it accepted.
         val dropped = mutableSetOf<OptionalGroup>()
         var rateLimitRetries = 0
+        var rateLimitWaitLeft = maxRateLimitWaitMs
         while (true) {
             val failure = client.preparePost("$baseUrl/chat/completions") {
                 headers(this)
@@ -98,9 +102,10 @@ class OpenAiCompatibleProvider(
             } ?: return@channelFlow
 
             when {
-                failure.status == 429 && rateLimitRetries < MAX_429_RETRIES -> {
-                    val waitMs = parseRetryAfterMs(failure.retryAfter) ?: (1000L shl rateLimitRetries).coerceAtMost(30_000)
+                failure.status == 429 && rateLimitRetries < MAX_429_RETRIES && rateLimitWaitLeft > 0 -> {
+                    val waitMs = (parseRetryAfterMs(failure.retryAfter) ?: (1000L shl rateLimitRetries)).coerceAtMost(rateLimitWaitLeft)
                     rateLimitRetries++
+                    rateLimitWaitLeft -= waitMs
                     send(LlmEvent.Notice("Rate limited; retrying in ${waitMs / 1000.0}s"))
                     delay(waitMs)
                 }

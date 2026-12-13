@@ -120,6 +120,21 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun `a long rate limit is waited out only up to the cap, then it's an error`() = runBlocking<Unit> {
+        var requests = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"error":{"message":"Daily limit"}}""", HttpStatusCode.TooManyRequests, headersOf(HttpHeaders.RetryAfter, "3600"))
+        }) { install(HttpTimeout) }
+        val provider = OpenAiCompatibleProvider(ProviderConfig(ProviderKind.OPENROUTER), client, maxRateLimitWaitMs = 200)
+        val e = kotlinx.coroutines.withTimeout(10_000) {
+            assertFailsWith<LlmException> { provider.stream(ChatRequest("m", emptyList())).toList() }
+        }
+        assertEquals(429, e.status)
+        assertEquals(2, requests, "one more try after the wait")
+    }
+
+    @Test
     fun `a reply that goes silent is an error, not a cancellation`() = runBlocking<Unit> {
         val client = HttpClient(MockEngine { respond(ByteChannel(), HttpStatusCode.OK) }) { install(HttpTimeout) }
         val provider = OpenAiCompatibleProvider(ProviderConfig(ProviderKind.CUSTOM, streamTimeoutMs = 200), client)

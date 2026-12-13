@@ -1,5 +1,6 @@
 package dev.chessfriend.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +36,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -231,6 +236,19 @@ private fun StatusLine(controller: AppController, modifier: Modifier) {
             color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
+        if (controller.canRestartEngine) RestartEngineButton(controller, Modifier.fillMaxHeight())
+    }
+}
+
+/** Shown next to the error after an engine crashed or stopped responding. */
+@Composable
+internal fun RestartEngineButton(controller: AppController, modifier: Modifier = Modifier) {
+    Box(
+        modifier.padding(start = 8.dp).clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button, onClick = controller::restartEngine).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Restart engine", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
     }
 }
 

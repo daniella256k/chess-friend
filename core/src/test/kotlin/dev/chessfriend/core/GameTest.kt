@@ -19,6 +19,15 @@ class GameTest {
     }
 
     @Test
+    fun `pgn has the date and the ratings that are known`() {
+        val game = Game().apply { play("e2e4") }
+        val pgn = game.pgn("Player", "Maia", java.time.LocalDate.of(2026, 3, 7), blackElo = 1500)
+        assertTrue("[Date \"2026.03.07\"]" in pgn && "[BlackElo \"1500\"]" in pgn, pgn)
+        assertTrue("WhiteElo" !in pgn, pgn)
+        assertTrue(Pgn.parse(pgn) is PgnResult.Loaded)
+    }
+
+    @Test
     fun `rejects illegal moves`() {
         val game = Game()
         assertNull(game.play("e2e5"))

@@ -1,6 +1,8 @@
 package dev.chessfriend.core
 
 import com.github.bhlangonijr.chesslib.Board
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * A game in progress: a start position plus the moves played. Not thread
@@ -81,15 +83,25 @@ class Game(val startFen: String = START_FEN) {
         }
     }.trim()
 
-    fun pgn(white: String = "Player", black: String = "Opponent"): String {
+    /** The whole game as PGN. Ratings are left out when not given; an unknown [date] becomes question marks, as PGN wants. */
+    fun pgn(
+        white: String = "Player",
+        black: String = "Opponent",
+        date: LocalDate? = null,
+        whiteElo: Int? = null,
+        blackElo: Int? = null,
+    ): String {
         val result = when (val s = status) {
             is GameStatus.Checkmate -> if (s.winner == Color.WHITE) "1-0" else "0-1"
             GameStatus.Stalemate, is GameStatus.Draw -> "1/2-1/2"
             GameStatus.Ongoing -> "*"
         }
+        val day = date?.let { "%04d.%02d.%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) } ?: "????.??.??"
         return buildString {
-            append("[Event \"Chess Friend game\"]\n")
+            append("[Event \"Chess Friend game\"]\n[Site \"?\"]\n[Date \"$day\"]\n[Round \"?\"]\n")
             append("[White \"$white\"]\n[Black \"$black\"]\n[Result \"$result\"]\n")
+            whiteElo?.let { append("[WhiteElo \"$it\"]\n") }
+            blackElo?.let { append("[BlackElo \"$it\"]\n") }
             if (startFen != START_FEN) append("[SetUp \"1\"]\n[FEN \"$startFen\"]\n")
             append('\n').append(movetext()).append(' ').append(result).append('\n')
         }

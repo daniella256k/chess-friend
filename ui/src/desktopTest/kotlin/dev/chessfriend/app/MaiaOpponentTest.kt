@@ -58,7 +58,15 @@ class MaiaOpponentTest {
             onUserMove(move.from, move.to)
         }
         c.waitForMoves(3)
-        c.on { assertContains(pgn(), "[White \"Maia\"]") }
+        c.on {
+            assertContains(pgn(), "[White \"Maia\"]")
+            assertContains(pgn(), "[WhiteElo \"1500\"]")
+            assertTrue(newGameLosesWork)
+            newGame()
+        }
+        c.waitForMoves(1)
+        // Only Maia has moved: nothing of the player's to lose.
+        c.on { assertEquals(false, newGameLosesWork) }
     }
 
     @Test

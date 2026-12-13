@@ -36,7 +36,7 @@ Evaluations, move marks and engine lines always come from Stockfish, whoever you
 
 ### ⏪ Step through any game
 
-The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay. While you look back, the coach's reviews and answers are about the position on screen.
+The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay, and **Copy PGN** copies yours with the opponent, its Elo and the date. While you look back, the coach's reviews and answers are about the position on screen.
 
 ### 🔍 No guessing at the board
 
@@ -92,6 +92,8 @@ On macOS and Linux, use `./gradlew` instead of `.\gradlew.bat` throughout.
 
 That's it. Make a move and say hi to your coach.
 
+If Stockfish ever crashes or stops responding, the app says so and shows a **Restart engine** button.
+
 ---
 
 ## 🛠️ Configuration
@@ -102,7 +104,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 | File | What it's for |
 | --- | --- |
 | `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
-| `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). On macOS and Linux there is no such file: keys are saved **unencrypted** in `settings.json`, readable only by your user account. To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
+| `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). On macOS and Linux there is no such file: keys are saved **unencrypted** in `settings.json`, readable only by your user account. A key file that can't be decrypted is left alone until you enter a new key, then kept as a copy. To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
 | `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
 | `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |

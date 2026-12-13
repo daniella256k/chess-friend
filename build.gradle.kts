@@ -15,7 +15,7 @@ subprojects {
             // Library bytecode stays at Java 17 so the Android app can use these modules as they are.
             if (project.name != "app") compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
         }
-        if (project.name != "app") extensions.configure<JavaPluginExtension> { targetCompatibility = JavaVersion.VERSION_17 }
+        if (project.name != "app") extensions.configure<JavaPluginExtension> { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
         tasks.withType<Test>().configureEach { useJUnitPlatform() }
     }
 }

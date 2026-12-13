@@ -31,7 +31,9 @@ interface SecretCodec {
  * written as `${env:NAME}` stays in `settings.json` as written and is read
  * from the environment at use. Without a codec (macOS, Linux) keys stay in
  * `settings.json`, which only the user's own account can read. Writes are atomic (temp file + rename), and a
- * corrupt settings file is copied aside rather than lost.
+ * corrupt settings file is copied aside rather than lost. A key file that can't
+ * be read is left alone, as it may work again next time; only entering a new
+ * key replaces it, and then it's copied aside too.
  */
 class SettingsStore(
     private val dir: File,
@@ -43,15 +45,18 @@ class SettingsStore(
 
     val keysEncrypted: Boolean get() = codec != null
 
+    /** True when there are saved keys, but they couldn't be read or decrypted. */
+    var keysUnreadable = false
+        private set
+
     fun load(): AppSettings {
         dir.mkdirs()
         var settings = if (settingsFile.isFile) {
             try {
                 decode(settingsFile.readText())
             } catch (e: Exception) {
-                val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                 // Through writeAtomic, so the copy is private too: it may hold keys.
-                writeAtomic(File(dir, "settings.corrupt-$stamp.json"), settingsFile.readText())
+                writeAtomic(File(dir, "settings.corrupt-${stamp()}.json"), settingsFile.readText())
                 AppSettings()
             }
         } else AppSettings()
@@ -84,7 +89,14 @@ class SettingsStore(
                 onDisk = onDisk.withProfile(kind, onDisk.profile(kind).copy(apiKey = ""))
             }
             // Keys first: if the settings write then fails, the old file still has them.
-            writeAtomic(keysFile, json.encodeToString(KeyFile(encrypted = true, data = codec.encode(json.encodeToString(secrets)))))
+            if (!keysUnreadable || secrets.isNotEmpty()) {
+                if (keysUnreadable && keysFile.isFile) {
+                    val copy = File(dir, "api-keys.unreadable-${stamp()}.json")
+                    Files.copy(keysFile.toPath(), copy.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+                }
+                writeAtomic(keysFile, json.encodeToString(KeyFile(encrypted = true, data = codec.encode(json.encodeToString(secrets)))))
+                keysUnreadable = false
+            }
             writeAtomic(settingsFile, json.encodeToString(clean.copy(provider = onDisk)))
         } else {
             writeAtomic(settingsFile, json.encodeToString(clean))
@@ -100,12 +112,15 @@ class SettingsStore(
 
     private fun readKeys(): Map<String, String> {
         val codec = codec
+        keysUnreadable = false
         if (codec == null || !keysFile.isFile) return emptyMap()
         return runCatching {
             val file = json.decodeFromString<KeyFile>(keysFile.readText())
             json.decodeFromString<Map<String, String>>(codec.decode(file.data))
-        }.getOrDefault(emptyMap())
+        }.onFailure { keysUnreadable = true }.getOrDefault(emptyMap())
     }
+
+    private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
 
     @Serializable
     private data class KeyFile(val encrypted: Boolean, val data: String)

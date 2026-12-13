@@ -206,15 +206,30 @@ private fun ClearChatButton(controller: AppController) {
 
 /** Asks before clearing the chat, as it can't be undone. */
 @Composable
-internal fun ClearChatPrompt(controller: AppController, open: Boolean, onDone: () -> Unit) {
+internal fun ClearChatPrompt(controller: AppController, open: Boolean, onDone: () -> Unit) =
+    ConfirmPrompt("Clear the chat?", "This can't be undone.", "Clear", open, onDone, controller::clearChat)
+
+/** Gives [button] its click: a new game at once, or a question first when the current game or chat would be lost. */
+@Composable
+internal fun NewGameAsker(controller: AppController, modifier: Modifier = Modifier, button: @Composable (onClick: () -> Unit) -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    Box(modifier) {
+        button { if (controller.newGameLosesWork) asking = true else controller.newGame() }
+        ConfirmPrompt("Start a new game?", "The current game and chat will be lost.", "New game", asking, { asking = false }, controller::newGame)
+    }
+}
+
+/** A small question next to the button that raised it. */
+@Composable
+private fun ConfirmPrompt(title: String, detail: String, action: String, open: Boolean, onDone: () -> Unit, onConfirm: () -> Unit) {
     DropdownMenu(expanded = open, onDismissRequest = onDone) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-            Text("Clear the chat?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("This can't be undone.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 RowButton("Cancel", onDone, style = RowButtonStyle.Text)
-                RowButton("Clear", { onDone(); controller.clearChat() }, style = RowButtonStyle.Tonal)
+                RowButton(action, { onDone(); onConfirm() }, style = RowButtonStyle.Tonal)
             }
         }
     }

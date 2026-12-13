@@ -33,6 +33,7 @@ import dev.chessfriend.core.Position
 import dev.chessfriend.core.Square
 import dev.chessfriend.app.ui.MoveSound
 import dev.chessfriend.core.UciMove
+import dev.chessfriend.engine.EngineException
 import dev.chessfriend.engine.EngineLocator
 import dev.chessfriend.engine.EngineOptions
 import dev.chessfriend.engine.SearchLimits
@@ -60,6 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 
 /** A position of the game and how it was reached. Rebuilt after every change to the game. */
@@ -76,7 +78,10 @@ data class BoardUi(
 sealed interface EngineStatus {
     data object Starting : EngineStatus
     data class Ready(val name: String) : EngineStatus
+    /** It can't run until something is put right, such as its path. */
     data class Missing(val message: String) : EngineStatus
+    /** It crashed, stopped responding or didn't start: worth a restart. */
+    data class Failed(val message: String) : EngineStatus
 }
 
 enum class EntryKind { MOVE_REVIEW, POSITION_REVIEW, QUESTION, ANSWER, INFO }
@@ -154,8 +159,18 @@ class AppController(
     private var maiaStatus by mutableStateOf<EngineStatus>(EngineStatus.Starting)
     /** What stops the analysis engine or the chosen opponent from working, in words for the user. */
     val engineProblem: String?
-        get() = listOfNotNull(engineStatus, maiaStatus.takeIf { settings.play.opponent == Opponent.MAIA })
-            .filterIsInstance<EngineStatus.Missing>().firstOrNull()?.message
+        get() = listOf(engineStatus, opponentStatus).firstNotNullOfOrNull {
+            when (it) {
+                is EngineStatus.Missing -> it.message
+                is EngineStatus.Failed -> it.message
+                else -> null
+            }
+        }
+    private val opponentStatus: EngineStatus
+        get() = if (settings.play.opponent == Opponent.MAIA) maiaStatus else engineStatus
+    /** True when [restartEngine] has something to restart. */
+    val canRestartEngine: Boolean
+        get() = engineStatus is EngineStatus.Failed || opponentStatus is EngineStatus.Failed
     /** True when the chosen opponent can make its moves; until then the player may move both sides. */
     private val opponentReady: Boolean
         get() = when (settings.play.opponent) {
@@ -268,6 +283,9 @@ class AppController(
     fun stepBack() = view(shown.moves.size - 1)
     fun stepForward() = view(shown.moves.size + 1)
 
+    /** Whether a new game would throw away moves the player made, or a chat. */
+    val newGameLosesWork: Boolean get() = coachEntries.isNotEmpty() || board.moves.any { isStudentMove(it) }
+
     fun newGame() {
         replaceGame(Game())
         maybeEngineMove()
@@ -339,12 +357,13 @@ class AppController(
         saveSettings(settings.copy(play = play.copy(playerColor = play.playerColor.opposite)))
     }
 
-    /** The game so far as PGN, for the clipboard. */
+    /** The game so far as PGN, for the clipboard: with the current opponent, its rating and today's date. */
     fun pgn(): String {
         val play = settings.play
-        val white = if (play.vsEngine && play.playerColor == Color.BLACK) play.opponent.displayName else "Player"
-        val black = if (play.vsEngine && play.playerColor == Color.WHITE) play.opponent.displayName else "Player"
-        return game.pgn(white, black)
+        val computer = play.playerColor.opposite.takeIf { play.vsEngine }
+        fun name(color: Color) = if (color == computer) play.opponent.displayName else "Player"
+        fun elo(color: Color) = play.elo.takeIf { color == computer }
+        return game.pgn(name(Color.WHITE), name(Color.BLACK), LocalDate.now(), elo(Color.WHITE), elo(Color.BLACK))
     }
 
     /**
@@ -424,6 +443,7 @@ class AppController(
         val play = settings.play
         if (!play.vsEngine || game.status.isOver || game.sideToMove == play.playerColor) return null
         val chooseMove = opponentMove(play) ?: return null
+        val stockfish = opponentEngine
         val generation = gameGeneration
         opponentJob?.cancel()
         engineThinking = true
@@ -443,11 +463,11 @@ class AppController(
                 throw e
             } catch (e: Exception) {
                 if (play.opponent == Opponent.MAIA) {
-                    maiaStatus = EngineStatus.Missing("Maia failed: ${e.message}")
+                    maiaStatus = EngineStatus.Failed("Maia failed: ${e.message}")
                     // Dropped, so that choosing it again starts afresh.
                     maia?.close()
                     maia = null
-                } else engineStatus = EngineStatus.Missing("Opponent engine failed: ${e.message}")
+                } else if (stockfish === opponentEngine) stockfishFailed(failure("Opponent engine failed", e))
                 null
             } finally {
                 // A cancelled reply finishing late must not clear the flag for the one that replaced it.
@@ -469,6 +489,7 @@ class AppController(
     private fun analyse(record: MoveRecord): Job {
         val generation = gameGeneration
         val analysisGeneration = moveInsights.generation
+        val used = analyzer
         return scope.launch {
             try {
                 val insight = insightFor(record)
@@ -480,7 +501,8 @@ class AppController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                engineStatus = EngineStatus.Missing("Analysis failed: ${e.message}")
+                // Not when its engine was replaced meanwhile: closing the old one ends its searches like this too.
+                if (used === analyzer) stockfishFailed(failure("Analysis failed", e))
             }
         }
     }
@@ -796,6 +818,8 @@ class AppController(
         val profile = settings.activeProfile
         return when {
             profile.model.isBlank() -> "No model selected. Pick one in Settings, Provider tab."
+            kind.apiKeyRequired && profile.apiKey.isBlank() && store.keysUnreadable ->
+                "Couldn't read the saved API key. Restart the app, or enter the key again in Settings, Provider tab."
             kind.apiKeyRequired && store.resolveKey(profile.apiKey).isBlank() -> "No API key for ${kind.displayName}. Add one in Settings, Provider tab."
             else -> null
         }
@@ -893,17 +917,45 @@ class AppController(
                 opponentEngine = o
                 analyzer = Analyzer(a, analysisSettings(settings))
                 engineStatus = EngineStatus.Ready(a.name)
+                watch(a)
+                watch(o)
                 invalidateAnalysis()
                 // Maia doesn't wait for Stockfish: it may be thinking already.
                 if (settings.play.opponent == Opponent.STOCKFISH) maybeEngineMove()
             } catch (e: Exception) {
                 closeStarted()
                 if (start != engineStarts) return@launch
-                engineStatus = EngineStatus.Missing(e.message ?: "Engine failed to start")
+                engineStatus = EngineStatus.Failed(e.message ?: "Engine failed to start")
                 // The engine-less analyzer stays: insights from the previous engine no longer apply.
                 invalidateAnalysis()
             }
         }
+    }
+
+    /** Notices when [engine] crashes or is given up on, also while nobody is waiting for it. */
+    private fun watch(engine: UciEngine) = scope.launch {
+        val message = engine.awaitExit()
+        // One closed on purpose was let go of first.
+        if (engine === analysisEngine || engine === opponentEngine) stockfishFailed(message)
+    }
+
+    private fun failure(what: String, e: Exception) = (e as? EngineException)?.message ?: "$what: ${e.message}"
+
+    /** Lets go of both Stockfish processes and carries on without, until [restartEngine]. */
+    private fun stockfishFailed(message: String) {
+        val engines = listOfNotNull(analysisEngine, opponentEngine)
+        analysisEngine = null
+        opponentEngine = null
+        scope.launch(Dispatchers.IO) { engines.forEach { it.close() } }
+        analyzer = Analyzer(null, analysisSettings(settings))
+        engineStatus = EngineStatus.Failed(message)
+        invalidateAnalysis()
+    }
+
+    /** Starts again whatever failed. The opponent then makes its move if it's its turn. */
+    fun restartEngine() {
+        if (engineStatus is EngineStatus.Failed) startEngines()
+        if (settings.play.opponent == Opponent.MAIA && maiaStatus is EngineStatus.Failed) loadMaia()
     }
 
     /** Gets Maia ready to play, unless it already is. A failed load is tried again the next time. */
@@ -994,7 +1046,7 @@ class AppController(
     /** The app is back on screen: restart Stockfish if the system ended it meanwhile. */
     fun onForeground() {
         val engines = listOfNotNull(analysisEngine, opponentEngine)
-        if (engines.any { !it.isAlive }) startEngines()
+        if (engineStatus is EngineStatus.Failed || engines.any { !it.isAlive }) startEngines()
     }
 
     fun shutdown() {

@@ -2,14 +2,20 @@ package dev.chessfriend.engine
 
 import dev.chessfriend.core.UciMove
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.IOException
 import java.io.Writer
 import kotlin.concurrent.thread
 
@@ -19,11 +25,16 @@ import kotlin.concurrent.thread
  * One command runs at a time (a [Mutex] serializes them). Output is read by a
  * daemon thread into a channel, so waiting for it is cancellable: cancelling
  * a search sends `stop` and drains the engine back to idle before returning.
+ *
+ * An engine that stops responding is killed, so it ends like one that crashed:
+ * the command in progress throws, and [awaitExit] returns.
  */
 class UciEngine private constructor(
     private val process: Process,
     private val lines: Channel<String>,
     private val writer: Writer,
+    /** How long the engine may go silent before it's asked whether it's still there, and then to answer that. */
+    private val silenceMs: Long,
 ) : ChessEngine {
     override var name: String = "UCI engine"
         private set
@@ -32,6 +43,16 @@ class UciEngine private constructor(
     private val sentOptions = mutableMapOf<String, String>()
     private val spinOptions = mutableMapOf<String, IntRange>()
     private val knownOptions = mutableSetOf<String>()
+    private val exited = CompletableDeferred<Unit>()
+    @Volatile private var unresponsive = false
+
+    /** Waits until the engine is gone, whatever the reason (a [close] included), and says what happened. */
+    suspend fun awaitExit(): String {
+        exited.await()
+        return exitMessage()
+    }
+
+    private fun exitMessage() = if (unresponsive) "$name stopped responding." else "$name crashed."
 
     override suspend fun analyse(fen: String, limits: SearchLimits, multiPv: Int): EngineAnalysis = mutex.withLock {
         setStrength(null)
@@ -68,7 +89,8 @@ class UciEngine private constructor(
 
     override suspend fun newGame() = mutex.withLock {
         send("ucinewgame")
-        awaitReady()
+        send("isready")
+        while (receiveLive() != "readyok") Unit
     }
 
     /** False once the engine process has exited, or the system killed it (as Android may, in the background). */
@@ -90,7 +112,7 @@ class UciEngine private constructor(
         withContext(NonCancellable) { send(limits.toGoCommand()) }
         try {
             while (true) {
-                val line = receive()
+                val line = receiveLive()
                 if (line.startsWith("bestmove")) return UciParser.parseBestMove(line)
                 onLine(line)
             }
@@ -98,7 +120,7 @@ class UciEngine private constructor(
             withContext(NonCancellable) {
                 runCatching {
                     send("stop")
-                    withTimeout(5_000) { while (!receive().startsWith("bestmove")) Unit }
+                    drain()
                 }
             }
             throw e
@@ -123,8 +145,51 @@ class UciEngine private constructor(
         sentOptions[name] = value
     }
 
+    /** Reads up to the `bestmove` of a stopped search. */
+    private suspend fun drain() {
+        var probed = false
+        while (true) {
+            val line = receiveWithin(silenceMs)
+            when {
+                line == null && probed -> giveUp()
+                line == null -> { send("isready"); probed = true }
+                // Answering but with no bestmove to come: the cancellation swallowed it. The engine is idle.
+                line.startsWith("bestmove") || probed && line == "readyok" -> return
+            }
+        }
+    }
+
     private suspend fun receive(): String =
-        lines.receiveCatching().getOrNull() ?: throw EngineException("Engine '$name' exited unexpectedly")
+        lines.receiveCatching().getOrNull() ?: throw EngineException(exitMessage())
+
+    /** The next line, or null after [ms] of silence. A select, unlike withTimeout, never loses a line to the timeout. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun receiveWithin(ms: Long): String? = select {
+        lines.onReceiveCatching { it.getOrNull() ?: throw EngineException(exitMessage()) }
+        onTimeout(ms) { null }
+    }
+
+    /**
+     * The next line, however long a search takes. UCI engines answer `isready`
+     * even in the middle of one, so silence after that means the engine hangs.
+     */
+    private suspend fun receiveLive(): String {
+        receiveWithin(silenceMs)?.let { return it }
+        send("isready")
+        return receiveWithin(silenceMs) ?: giveUp()
+    }
+
+    private fun giveUp(): Nothing {
+        unresponsive = true
+        process.destroyForcibly()
+        gone()
+        throw EngineException(exitMessage())
+    }
+
+    private fun gone() {
+        lines.close()
+        exited.complete(Unit)
+    }
 
     private suspend fun awaitReady(timeoutMs: Long = 10_000) {
         send("isready")
@@ -132,9 +197,13 @@ class UciEngine private constructor(
     }
 
     private suspend fun send(command: String) = withContext(Dispatchers.IO) {
-        writer.write(command)
-        writer.write("\n")
-        writer.flush()
+        try {
+            writer.write(command)
+            writer.write("\n")
+            writer.flush()
+        } catch (e: IOException) {
+            throw EngineException(exitMessage(), e)
+        }
     }
 
     private suspend fun handshake(options: EngineOptions) {
@@ -168,7 +237,7 @@ class UciEngine private constructor(
 
     companion object {
         /** Starts the engine at [path] and completes the UCI handshake. */
-        suspend fun start(path: String, options: EngineOptions = EngineOptions()): UciEngine {
+        suspend fun start(path: String, options: EngineOptions = EngineOptions(), silenceMs: Long = 10_000): UciEngine {
             val file = File(path)
             if (!file.isFile) throw EngineException("Engine not found at '$path'")
             val process = withContext(Dispatchers.IO) {
@@ -182,19 +251,20 @@ class UciEngine private constructor(
                 }
             }
             val lines = Channel<String>(Channel.UNLIMITED)
+            val engine = UciEngine(process, lines, process.outputStream.bufferedWriter(), silenceMs)
             thread(isDaemon = true, name = "uci-reader-${file.name}") {
                 try {
                     process.inputStream.bufferedReader().forEachLine { lines.trySend(it.trim()) }
                 } finally {
-                    lines.close()
+                    engine.gone()
                 }
             }
-            val engine = UciEngine(process, lines, process.outputStream.bufferedWriter())
             try {
                 engine.handshake(options)
             } catch (e: Exception) {
                 engine.close()
-                throw if (e is EngineException) e else EngineException("Engine '$path' did not answer the UCI handshake", e)
+                if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                throw EngineException("Engine '$path' didn't start: it quit or gave no answer", e)
             }
             return engine
         }

@@ -36,6 +36,35 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun `keys that can't be decrypted survive a save, and a new key keeps a copy`() {
+        val dir = tempDir()
+        fun with(key: String) = AppSettings().copy(
+            provider = ProviderSettings().withProfile(ProviderKind.OPENROUTER, ProviderProfile(ProviderKind.OPENROUTER.defaultBaseUrl, apiKey = key)),
+        )
+        SettingsStore(dir, codec = fakeCodec).save(with("sk-old"))
+        val keys = File(dir, "api-keys.json")
+        val original = keys.readText()
+
+        val broken = object : SecretCodec {
+            override fun encode(text: String) = fakeCodec.encode(text)
+            override fun decode(data: String): String = error("can't decrypt")
+        }
+        val store = SettingsStore(dir, codec = broken)
+        val loaded = store.load()
+        assertTrue(store.keysUnreadable)
+        assertEquals("", loaded.activeProfile.apiKey)
+        store.save(loaded)
+        assertEquals(original, keys.readText())
+        // Decryption works again: so does the key.
+        assertEquals("sk-old", SettingsStore(dir, codec = fakeCodec).load().activeProfile.apiKey)
+
+        store.save(with("sk-new"))
+        assertFalse(store.keysUnreadable)
+        assertEquals(original, dir.listFiles()!!.single { it.name.startsWith("api-keys.unreadable-") }.readText())
+        assertEquals("sk-new", SettingsStore(dir, codec = fakeCodec).load().activeProfile.apiKey)
+    }
+
+    @Test
     fun `without encryption the files are readable by their owner only`() {
         val dir = tempDir()
         if ("posix" !in dir.toPath().fileSystem.supportedFileAttributeViews()) return

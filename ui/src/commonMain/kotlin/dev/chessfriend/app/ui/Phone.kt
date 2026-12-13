@@ -82,7 +82,7 @@ import kotlin.math.roundToInt
 /**
  * Phones in portrait, and tablets in portrait (a big board on top suits them
  * better than squeezed columns). The desktop window is at least 900 dp wide,
- * so desktop always gets the wide layout. Phones in landscape get the wide one too.
+ * so desktop always gets the wide layout. Phones are locked to portrait (see MainActivity).
  */
 fun usePhoneLayout(width: Dp, height: Dp): Boolean = width < 600.dp || (width < 900.dp && height > width)
 
@@ -201,7 +201,10 @@ private fun TopBar(controller: AppController, onOpenOptions: () -> Unit, onOpenS
                 IconButton(onOpenSettings, Modifier.size(48.dp)) { Icon(AppIcons.Settings, "Settings") }
             }
             controller.engineProblem?.let {
-                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, Modifier.weight(1f, fill = false), fontSize = 12.sp, color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (controller.canRestartEngine) RestartEngineButton(controller, Modifier.height(40.dp))
+                }
             }
         }
     }
@@ -480,9 +483,11 @@ private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPast
                 Spacer(Modifier.width(4.dp))
                 Icon(AppIcons.SwapAcross, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
-            BarItem("New game", controller::newGame, item) {
-                Box(Modifier.size(38.dp, 24.dp).background(scheme.primaryContainer, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                    Icon(AppIcons.New, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
+            NewGameAsker(controller, item) { onNewGame ->
+                BarItem("New game", onNewGame, Modifier.fillMaxWidth()) {
+                    Box(Modifier.size(38.dp, 24.dp).background(scheme.primaryContainer, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                        Icon(AppIcons.New, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
+                    }
                 }
             }
             MoreItem(controller, onOpenCoach, onPastePgn, item)

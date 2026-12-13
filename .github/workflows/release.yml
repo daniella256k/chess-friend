@@ -83,9 +83,12 @@ jobs:
           # The installer adds a menu entry, which needs this folder; servers don't have it.
           sudo mkdir -p /usr/share/desktop-directories
           sudo apt-get install -y xvfb "./dist/Chess-Friend-$VERSION-$NAME.deb"
-      - name: Check that the app starts and stays up
+      - name: Check that the app starts, stays up and can play as Maia
         run: |
           export CHESS_FRIEND_HOME="$RUNNER_TEMP/chess-friend-home"
+          # Maia plays White, so it moves first. That proves its network and native library made it into the package.
+          mkdir -p "$CHESS_FRIEND_HOME"
+          echo '{"play":{"opponent":"MAIA","playerColor":"BLACK"},"board":{"moveSound":false}}' > "$CHESS_FRIEND_HOME/settings.json"
           out=app/build/compose/binaries/main/app
           case "$NAME" in
             windows-*) app=("$out/Chess Friend/Chess Friend.exe") ;;
@@ -104,7 +107,14 @@ jobs:
           if ! kill -0 "$pid" 2>/dev/null; then echo "::error::The app exited on its own"; exit 1; fi
           # Expected here: runners have no graphics card, so the app falls back to another way of drawing.
           if grep -v "RenderException: Cannot create Linux GL context" start.log | grep -q "Exception"; then echo "::error::The app reported an exception"; exit 1; fi
+          # The app saves the game after every move; give a slow runner a little longer.
+          maia=
+          for _ in {1..35}; do
+            if grep -q '"moves":\["' "$CHESS_FRIEND_HOME/session.json" 2>/dev/null; then maia=ok; break; fi
+            sleep 1
+          done
           kill "$pid" || true
+          if [[ "$maia" != ok ]]; then cat start.log; echo "::error::Maia didn't make its first move"; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}

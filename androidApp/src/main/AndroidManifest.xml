@@ -4,12 +4,15 @@
     <!-- The coach talks to the LLM provider. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Plain http is allowed for the Custom provider: a model server on the home network
+         (llama.cpp, LM Studio) rarely has https. OpenRouter and OpenAI use https. -->
     <application
         android:name=".ChessFriendApp"
         android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.ChessFriend">
         <activity

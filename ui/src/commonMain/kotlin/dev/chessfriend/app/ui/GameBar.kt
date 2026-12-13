@@ -86,7 +86,7 @@ internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
             BarButton(AppIcons.Undo, "Undo", controller::undo, enabled = controller.canUndo, showLabel = actionLabels)
             PgnButton(controller, onPastePgn, showLabel = actionLabels)
             Box(Modifier.padding(horizontal = 5.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            BarButton(AppIcons.New, "New game", controller::newGame, showLabel = newGameLabel, filled = true)
+            NewGameAsker(controller) { onNewGame -> BarButton(AppIcons.New, "New game", onNewGame, showLabel = newGameLabel, filled = true) }
         }
     }
 }

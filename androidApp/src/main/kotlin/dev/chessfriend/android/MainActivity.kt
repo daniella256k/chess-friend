@@ -1,5 +1,7 @@
 package dev.chessfriend.android
 
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,12 +25,25 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        lockPhonesToPortrait(resources.configuration)
         setContent {
             // Keep the app clear of the bars, the camera cutout and the keyboard.
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF1C1A18)).safeDrawingPadding()) {
                 App(controller)
             }
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A foldable may have turned from a phone into a tablet, or back.
+        lockPhonesToPortrait(newConfig)
+    }
+
+    /** On its side, a phone has no room for a usable board. Tablets turn freely. */
+    private fun lockPhonesToPortrait(config: Configuration) {
+        requestedOrientation = if (config.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
     // The activity isn't recreated on rotation (see the manifest), so these mean the app
