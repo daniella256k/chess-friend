@@ -1,7 +1,11 @@
 package dev.chessfriend.app
 
 import dev.chessfriend.analysis.MoveClass
+import dev.chessfriend.core.Color
+import dev.chessfriend.core.EndReason
 import dev.chessfriend.core.Game
+import dev.chessfriend.core.GameSource
+import dev.chessfriend.core.GameStatus
 import dev.chessfriend.llm.ChatMessage
 import dev.chessfriend.llm.Role
 import kotlinx.serialization.Serializable
@@ -27,6 +31,27 @@ data class SavedSession(
     val entries: List<SavedEntry> = emptyList(),
     /** The coach's memory of the conversation, as sent with later requests. */
     val history: List<SavedMessage> = emptyList(),
+    /** Set when the players ended the game, such as by resigning. */
+    val ending: SavedEnding? = null,
+    /** Set when the game was pasted in. */
+    val source: SavedSource? = null,
+)
+
+@Serializable
+data class SavedEnding(val winner: Color? = null, val how: EndReason? = null)
+
+/** See [GameSource]. */
+@Serializable
+data class SavedSource(
+    val plies: Int,
+    val white: String? = null,
+    val black: String? = null,
+    val whiteElo: Int? = null,
+    val blackElo: Int? = null,
+    val event: String? = null,
+    val site: String? = null,
+    val date: String? = null,
+    val round: String? = null,
 )
 
 @Serializable
@@ -72,6 +97,8 @@ object SessionStore {
                     )
                 },
                 history = history.map { (tag, m) -> SavedMessage(tag, m.role, m.content) },
+                ending = game.ending?.let { SavedEnding(it.winner, it.how) },
+                source = game.source?.let { SavedSource(it.plies, it.white, it.black, it.whiteElo, it.blackElo, it.event, it.site, it.date, it.round) },
             ),
         )
 
@@ -85,6 +112,11 @@ object SessionStore {
     fun game(saved: SavedSession): Game {
         val game = runCatching { Game(saved.startFen) }.getOrElse { Game() }
         for (uci in saved.moves) if (game.play(uci) == null) break
+        game.source = saved.source?.let {
+            GameSource(minOf(it.plies, game.moves.size), it.white, it.black, it.whiteElo, it.blackElo, it.event, it.site, it.date, it.round)
+        }
+        // Cut short by a damaged file, the game hasn't reached its end.
+        if (game.moves.size == saved.moves.size) game.ending = saved.ending?.let { GameStatus.Decided(it.winner, it.how) }
         return game
     }
 

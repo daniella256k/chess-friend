@@ -9,7 +9,9 @@ import dev.chessfriend.config.ProviderProfile
 import dev.chessfriend.config.ProviderSettings
 import dev.chessfriend.config.SettingsStore
 import dev.chessfriend.core.Color
+import dev.chessfriend.core.EndReason
 import dev.chessfriend.core.Game
+import dev.chessfriend.core.GameStatus
 import dev.chessfriend.core.Pgn
 import dev.chessfriend.core.PgnResult
 import dev.chessfriend.llm.ProviderKind
@@ -49,12 +51,12 @@ class GameReviewTest {
         text = "## The Story\nShort.\n\n## 3... Nf6\nMissed the threat.\n\n## Takeaways\nLook at f7.",
     )
 
-    private fun run(entries: List<CoachEntry> = emptyList(), game: Game = mate, model: String = "none", test: suspend (AppController, File) -> Unit) = runBlocking {
+    private fun run(entries: List<CoachEntry> = emptyList(), game: Game = mate, model: String = "none", opponent: Opponent = Opponent.FREE_PLAY, test: suspend (AppController, File) -> Unit) = runBlocking {
         val home = Files.createTempDirectory("cf-review").toFile()
         val store = SettingsStore(home, codec = null)
         val provider = ProviderSettings(active = ProviderKind.CUSTOM)
             .withProfile(ProviderKind.CUSTOM, ProviderProfile("http://127.0.0.1:1/v1", model = model))
-        val settings = AppSettings(provider = provider, play = PlaySettings(opponent = Opponent.FREE_PLAY, playerColor = Color.BLACK), board = BoardSettings(moveSound = false))
+        val settings = AppSettings(provider = provider, play = PlaySettings(opponent = opponent, playerColor = Color.BLACK), board = BoardSettings(moveSound = false))
         store.save(settings.copy(coach = settings.coach.copy(autoReview = false)))
         val session = File(home, "session.json")
         SessionStore.write(session, SessionStore.encode(game, game.moves.size, entries, emptyList()))
@@ -98,6 +100,51 @@ class GameReviewTest {
         c.on {
             assertNotNull(openReview?.error)
             assertTrue(checkNotNull(openReview?.review).moments.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `a pasted game that was resigned is reviewed as finished, against its own player`() {
+        val pasted = (Pgn.parse("[White \"Alice\"]\n[Black \"Bob\"]\n[WhiteElo \"1700\"]\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 1-0") as PgnResult.Loaded).game
+        run(game = pasted, opponent = Opponent.STOCKFISH) { c, _ ->
+            c.on { assertFalse(humanToMove || canResign); reviewGame() }
+            c.waitUntil { !coachBusy }
+            c.on {
+                assertEquals("Game Review", openReview?.title)
+                val brief = checkNotNull(openReview?.prompt)
+                assertContains(brief, "The opponent is Alice (1700).")
+                assertContains(brief, "White: Alice (1700). Black: Bob.")
+                assertContains(brief, "Result: White wins.")
+                assertFalse("Stockfish" in brief || "still in progress" in brief)
+                assertContains(pgn(), "[White \"Alice\"]")
+                closeReview()
+                // Playing on takes back the result, not a move.
+                undo()
+                assertEquals(6, board.moves.size)
+                assertFalse(board.status.isOver)
+            }
+        }
+    }
+
+    @Test
+    fun `resigning ends the game, can be taken back, and calls for a new review`() {
+        val going = Game().apply { listOf("e2e4", "e7e5").forEach { play(it) } }
+        val early = written.copy(title = "Review up to 1... e5", coversPlies = 2, review = review.copy(plies = 2, moments = emptyList(), finished = false))
+        run(listOf(early), going, opponent = Opponent.STOCKFISH) { c, file ->
+            c.on {
+                assertNotNull(currentReview)
+                resign()
+                assertEquals(GameStatus.Decided(Color.WHITE, EndReason.RESIGNATION), board.status)
+                assertFalse(humanToMove || canResign)
+                assertNull(currentReview)
+                assertContains(pgn(), "[Result \"1-0\"]")
+                saveSession()
+                assertEquals(board.status, SessionStore.game(SessionStore.decode(file.readText())!!).status)
+                undo()
+                assertEquals(GameStatus.Ongoing, board.status)
+                assertEquals(2, board.moves.size)
+                assertTrue(canResign)
+            }
         }
     }
 

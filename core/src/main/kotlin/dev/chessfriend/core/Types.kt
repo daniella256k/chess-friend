@@ -76,6 +76,8 @@ sealed interface GameStatus {
     data class Checkmate(val winner: Color) : GameStatus
     data object Stalemate : GameStatus
     data class Draw(val reason: String) : GameStatus
+    /** Ended by the players, not by the position: resigned, out of time, agreed. A draw when [winner] is null. */
+    data class Decided(val winner: Color?, val how: EndReason? = null) : GameStatus
 
     val isOver: Boolean get() = this != Ongoing
 
@@ -84,7 +86,33 @@ sealed interface GameStatus {
         is Checkmate -> "checkmate, ${winner.displayName} wins"
         Stalemate -> "stalemate (draw)"
         is Draw -> "draw by $reason"
+        is Decided -> listOfNotNull(winner?.let { "${it.displayName} wins" } ?: "draw", how?.phrase).joinToString(" ")
     }
+}
+
+/** How a game ended when the position doesn't show it. */
+enum class EndReason(val phrase: String) {
+    RESIGNATION("by resignation"),
+    TIME("on time"),
+    ABANDONMENT("by abandonment"),
+    AGREEMENT("by agreement"),
+}
+
+/** Where a pasted game came from, as its PGN tags say. Null is for what they don't. */
+data class GameSource(
+    /** How many of the game's first moves were pasted; any after that were played in the app. */
+    val plies: Int,
+    val white: String? = null,
+    val black: String? = null,
+    val whiteElo: Int? = null,
+    val blackElo: Int? = null,
+    val event: String? = null,
+    val site: String? = null,
+    val date: String? = null,
+    val round: String? = null,
+) {
+    fun name(color: Color): String? = if (color == Color.WHITE) white else black
+    fun elo(color: Color): Int? = if (color == Color.WHITE) whiteElo else blackElo
 }
 
 /** One played move, with everything later layers need to explain it. */

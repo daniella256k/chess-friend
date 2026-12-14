@@ -252,6 +252,11 @@ internal fun NewGameAsker(controller: AppController, modifier: Modifier = Modifi
     }
 }
 
+/** Asks before resigning. */
+@Composable
+internal fun ResignPrompt(controller: AppController, open: Boolean, onDone: () -> Unit) =
+    ConfirmPrompt("Resign this game?", "${controller.settings.play.opponent.displayName} wins. Undo takes it back.", "Resign", open, onDone, controller::resign)
+
 /** A small question next to the button that raised it. */
 @Composable
 internal fun ConfirmPrompt(title: String, detail: String, action: String, open: Boolean, onDone: () -> Unit, onConfirm: () -> Unit) {

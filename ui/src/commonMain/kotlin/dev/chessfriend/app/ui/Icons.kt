@@ -29,6 +29,7 @@ object AppIcons {
     val Assess = line("Assess", "M4 18a8 8 0 1 1 16 0M12 18l4-6")
     val Clear = line("Clear chat", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
     val ReviewGame = line("Review game", "M6 21V4M6 4.5h12l-2.5 4 2.5 4H6")
+    val Resign = line("Resign", "M5 21V4c4.5-2.5 9.5 2.5 14 0v10c-4.5 2.5-9.5-2.5-14 0")
     val Play = line("Play", "M8 5.5v13l10-6.5Z", width = 2.5f)
     val Pause = line("Pause", "M8.5 6v12M15.5 6v12", width = 3.2f)
     val First = line("Previous moment", "m18 5-7 7 7 7M6 5v14", width = 2.4f)

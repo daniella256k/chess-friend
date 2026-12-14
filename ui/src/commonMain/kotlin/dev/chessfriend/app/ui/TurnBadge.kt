@@ -59,6 +59,8 @@ sealed interface TurnState {
     data class Thinking(val side: Color, val opponent: String) : TurnState
     data class Checkmate(val winner: Color) : TurnState
     data class Drawn(val reason: String) : TurnState
+    /** Won without checkmate; [how] (`by resignation`) is null when it isn't known. */
+    data class Won(val winner: Color, val how: String?) : TurnState
     /** An earlier position is on screen: the one after [move], or the start when null. */
     data class LookingBack(val move: String?) : TurnState
     /** In a game review: the position before one of its moments. */
@@ -77,7 +79,7 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
     val accent = when (state) {
         is TurnState.ToMove -> if (state.inCheck) CheckRed else Gold
         is TurnState.Thinking -> scheme.tertiary
-        is TurnState.Checkmate -> Gold
+        is TurnState.Checkmate, is TurnState.Won -> Gold
         is TurnState.Drawn, is TurnState.LookingBack, is TurnState.BeforeMoment -> scheme.secondary
         is TurnState.BetterLine -> Palette.forClass(MoveClass.BEST)
     }
@@ -133,6 +135,12 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
                         { BadgeRow { BadgeText(mate + AnnotatedString(" ") + wins); Sparkle(Gold) } },
                         { BadgeRow { TwoLines(mate, wins, Modifier.weight(1f, fill = false)); Sparkle(Gold) } },
                     )
+                }
+                is TurnState.Won -> {
+                    val wins = AnnotatedString("${s.winner.displayName} wins", SpanStyle(fontWeight = FontWeight.Bold, color = accent))
+                    val how = s.how?.let { AnnotatedString(it, SpanStyle(color = scheme.onSurface)) }
+                    if (how == null) BadgeText(wins)
+                    else FirstThatFits({ BadgeText(wins + AnnotatedString(" ") + how) }, { TwoLines(wins, how) })
                 }
                 is TurnState.Drawn -> {
                     val score = AnnotatedString("½–½", SpanStyle(fontWeight = FontWeight.Bold, color = accent))
@@ -238,4 +246,6 @@ fun turnStateOf(status: GameStatus, sideToMove: Color, thinking: Boolean, oppone
     is GameStatus.Checkmate -> TurnState.Checkmate(status.winner)
     GameStatus.Stalemate -> TurnState.Drawn("Stalemate")
     is GameStatus.Draw -> TurnState.Drawn(DRAW_BY + status.reason)
+    is GameStatus.Decided -> status.winner?.let { TurnState.Won(it, status.how?.phrase) }
+        ?: TurnState.Drawn(status.describe().replaceFirstChar { it.uppercase() })
 }

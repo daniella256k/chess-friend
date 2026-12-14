@@ -15,6 +15,12 @@ class Game(val startFen: String = START_FEN) {
     private val board = Board().also { it.loadFromFen(startFen) }
     private val _moves = mutableListOf<MoveRecord>()
 
+    /** Set when the game was pasted in. */
+    var source: GameSource? = null
+
+    /** Set when the players ended the game, such as by resigning. Playing or taking back a move clears it. */
+    var ending: GameStatus.Decided? = null
+
     val moves: List<MoveRecord> get() = _moves
     val position: Position get() = Position(board.fen)
     val sideToMove: Color get() = board.sideToMove.toColor()
@@ -26,6 +32,7 @@ class Game(val startFen: String = START_FEN) {
 
     val status: GameStatus
         get() {
+            ending?.let { return it }
             val base = position.status
             if (base != GameStatus.Ongoing) return base
             return if (board.isRepetition(3)) GameStatus.Draw("threefold repetition") else GameStatus.Ongoing
@@ -60,6 +67,7 @@ class Game(val startFen: String = START_FEN) {
             captured = captured,
         )
         _moves += record
+        ending = null
         return record
     }
 
@@ -71,6 +79,8 @@ class Game(val startFen: String = START_FEN) {
     fun undo(): MoveRecord? {
         val last = _moves.removeLastOrNull() ?: return null
         board.undoMove()
+        ending = null
+        source = source?.let { it.copy(plies = minOf(it.plies, _moves.size)) }
         return last
     }
 
@@ -83,7 +93,10 @@ class Game(val startFen: String = START_FEN) {
         }
     }.trim()
 
-    /** The whole game as PGN. Ratings are left out when not given; an unknown [date] becomes question marks, as PGN wants. */
+    /**
+     * The whole game as PGN. Ratings are left out when not given; an unknown [date] becomes question marks, as PGN wants.
+     * A pasted game keeps its own players and details instead, until it's played on.
+     */
     fun pgn(
         white: String = "Player",
         black: String = "Opponent",
@@ -94,14 +107,21 @@ class Game(val startFen: String = START_FEN) {
         val result = when (val s = status) {
             is GameStatus.Checkmate -> if (s.winner == Color.WHITE) "1-0" else "0-1"
             GameStatus.Stalemate, is GameStatus.Draw -> "1/2-1/2"
+            is GameStatus.Decided -> when (s.winner) { Color.WHITE -> "1-0"; Color.BLACK -> "0-1"; null -> "1/2-1/2" }
             GameStatus.Ongoing -> "*"
         }
-        val day = date?.let { "%04d.%02d.%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) } ?: "????.??.??"
+        val from = source?.takeIf { _moves.size <= it.plies }
+        fun tag(name: String, value: String?) = "[$name \"${(value ?: "?").replace("\\", "\\\\").replace("\"", "\\\"")}\"]\n"
+        val day = if (from != null) from.date ?: "????.??.??" else date?.let { "%04d.%02d.%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) } ?: "????.??.??"
         return buildString {
-            append("[Event \"Chess Friend game\"]\n[Site \"?\"]\n[Date \"$day\"]\n[Round \"?\"]\n")
-            append("[White \"$white\"]\n[Black \"$black\"]\n[Result \"$result\"]\n")
-            whiteElo?.let { append("[WhiteElo \"$it\"]\n") }
-            blackElo?.let { append("[BlackElo \"$it\"]\n") }
+            append(tag("Event", if (from != null) from.event else "Chess Friend game"))
+            append(tag("Site", from?.site)).append(tag("Date", day)).append(tag("Round", from?.round))
+            append(tag("White", if (from != null) from.white else white)).append(tag("Black", if (from != null) from.black else black))
+            append(tag("Result", result))
+            (if (from != null) from.whiteElo else whiteElo)?.let { append(tag("WhiteElo", "$it")) }
+            (if (from != null) from.blackElo else blackElo)?.let { append(tag("BlackElo", "$it")) }
+            // Worded so that Pgn.parse reads it back.
+            ending?.takeIf { it.how != null }?.let { append(tag("Termination", it.describe())) }
             if (startFen != START_FEN) append("[SetUp \"1\"]\n[FEN \"$startFen\"]\n")
             append('\n').append(movetext()).append(' ').append(result).append('\n')
         }

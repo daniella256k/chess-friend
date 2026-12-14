@@ -27,7 +27,9 @@ import dev.chessfriend.config.PlaySettings
 import dev.chessfriend.config.PromptLibrary
 import dev.chessfriend.config.SettingsStore
 import dev.chessfriend.core.Color
+import dev.chessfriend.core.EndReason
 import dev.chessfriend.core.Game
+import dev.chessfriend.core.GameSource
 import dev.chessfriend.core.GameStatus
 import dev.chessfriend.core.MoveRecord
 import dev.chessfriend.core.OpeningMatch
@@ -378,9 +380,16 @@ class AppController(
     /** Not while looking back: it would take back moves that aren't on screen. */
     val canUndo: Boolean get() = !lookingBack && openReviewId == null && board.moves.isNotEmpty()
 
+    /** Takes back the last turn; after a resignation or a pasted game's result, only that, so the game can go on. */
     fun undo() {
         if (!canUndo) return
         cancelGameJobs()
+        if (game.ending != null) {
+            game.ending = null
+            refresh()
+            maybeEngineMove()
+            return
+        }
         // Against the engine, take back the engine's reply too so it's the player's turn again.
         game.undo()?.let { forget(it) }
         if (settings.play.vsEngine && game.sideToMove != settings.play.playerColor) game.undo()?.let { forget(it) }
@@ -394,6 +403,18 @@ class AppController(
         forgetReviewsBeyond(game.moves.size)
         refresh()
         maybeEngineMove()
+    }
+
+    /** Only against the computer, once the player has made a move. */
+    val canResign: Boolean
+        get() = settings.play.vsEngine && !lookingBack && openReviewId == null && !board.status.isOver && board.moves.any { isStudentMove(it) }
+
+    fun resign() {
+        if (!canResign) return
+        cancelGameJobs()
+        pendingPromotion = null
+        game.ending = GameStatus.Decided(settings.play.playerColor.opposite, EndReason.RESIGNATION)
+        refresh()
     }
 
     /**
@@ -689,14 +710,14 @@ class AppController(
 
     /** The finished review of the game as it stands now, if there is one. */
     val currentReview: CoachEntry?
-        get() = coachEntries.lastOrNull { it.kind == EntryKind.GAME_REVIEW && it.coversPlies == board.moves.size && !it.retryable }
+        get() = coachEntries.lastOrNull { it.kind == EntryKind.GAME_REVIEW && it.coversPlies == board.moves.size && !it.retryable && it.review?.finished.let { f -> f == null || f == board.status.isOver } }
 
     /** Opens the review of the game so far, writing one first if it's new. */
     fun reviewGame() {
         if (!canReviewGame) return
         currentReview?.let { return openReview(it.id) }
         pendingReview?.cancel()
-        // An earlier try that failed makes way.
+        // An earlier try that failed makes way, and so does one from before the game ended here.
         coachEntries.removeAll { it.kind == EntryKind.GAME_REVIEW && !it.streaming && it.coversPlies == board.moves.size }
         val at = board
         val upTo = at.moves.size
@@ -712,11 +733,11 @@ class AppController(
             val play = settings.play
             val student = play.playerColor.takeIf { play.vsEngine }
             val moments = KeyMoments.pick(insights, student, at.status.isOver)
-            val review = GameReview.of(insights, moments, play.playerColor)
+            val review = GameReview.of(insights, moments, play.playerColor, at.status.isOver)
             update(entryId) { it.copy(review = review, status = "Writing the review") }
             // The moments are worth replaying even when there's no model to write about them.
             configProblem()?.let { throw IllegalStateException(it) }
-            val brief = briefBuilder.buildGame(GameBriefInput(student, insights, moments, at.status, opponentDescription(), at.opening))
+            val brief = briefBuilder.buildGame(GameBriefInput(student, insights, moments, at.status, opponentDescription(), at.opening, playersDescription()))
             brief to session.reviewGame(
                 brief,
                 span = if (at.status.isOver) "the whole game" else "the game so far, up to ${at.moves.last().numberedSan},",
@@ -995,12 +1016,30 @@ class AppController(
     ): String {
         val player = reviewed?.move?.color ?: playerColor(at)
         return briefBuilder.build(
-            BriefInput(player, at.moves, game.startFen, current, reviewed, reply, opponentDescription(), batch, showCurrentLines, opening = at.opening, gameStatus = at.status),
+            BriefInput(player, at.moves, game.startFen, current, reviewed, reply, opponentDescription(), batch, showCurrentLines, opening = at.opening, gameStatus = at.status, players = playersDescription()),
         )
+    }
+
+    /** A player of a pasted game: `Alice (1700)`; null when the PGN didn't say. */
+    private fun GameSource.player(color: Color): String? = name(color)?.let { name -> name + (elo(color)?.let { " ($it)" } ?: "") }
+
+    /** Who played a pasted game, for the coach; null for a game played here. */
+    private fun playersDescription(): String? {
+        val source = game.source?.takeIf { it.plies > 0 } ?: return null
+        return "This game was pasted in." + Color.entries.mapNotNull { c -> source.player(c)?.let { " ${c.displayName}: $it." } }.joinToString("")
     }
 
     /** Who the opponent is and how it plays, for the coach; null in free play. */
     private fun opponentDescription(): String? {
+        val computer = computerDescription() ?: return null
+        val source = game.source?.takeIf { it.plies > 0 } ?: return computer
+        val person = source.player(settings.play.playerColor.opposite)
+        if (game.moves.size <= source.plies) return person ?: "not known, as the PGN didn't name the players"
+        return "$computer. It took over after ${game.moves[source.plies - 1].numberedSan}; the moves up to there were played by ${person ?: "someone else"}"
+    }
+
+    /** The app's own opponent; null in free play. */
+    private fun computerDescription(): String? {
         val play = settings.play
         return when (play.opponent) {
             Opponent.STOCKFISH -> "Stockfish limited to about ${play.engineElo} Elo, so it can make weaker moves on purpose"

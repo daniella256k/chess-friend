@@ -107,12 +107,13 @@ private fun summary(controller: AppController, entry: CoachEntry): String {
     val board = controller.board
     val play = controller.settings.play
     val side = if (play.vsEngine) "You played ${(entry.review?.side ?: play.playerColor).displayName}. " else ""
-    val status = board.status.takeIf { entry.coversPlies == board.moves.size } ?: GameStatus.Ongoing
+    val status = board.status.takeIf { entry.coversPlies == board.moves.size && entry.review?.finished != false } ?: GameStatus.Ongoing
     val last = board.moves.getOrNull((entry.coversPlies ?: 0) - 1)
     return side + when (status) {
         is GameStatus.Checkmate -> "${status.winner.displayName} won in ${last?.moveNumber} moves."
         GameStatus.Stalemate -> "Stalemate after ${last?.moveNumber} moves."
         is GameStatus.Draw -> "Draw by ${status.reason}."
+        is GameStatus.Decided -> "${status.describe().replaceFirstChar { it.uppercase() }}, after ${last?.numberedSan}."
         GameStatus.Ongoing -> "The game up to ${last?.numberedSan}."
     }
 }
@@ -458,7 +459,11 @@ internal fun GameOverCard(controller: AppController, modifier: Modifier = Modifi
     ) {
         Text(controller.board.status.describe().replaceFirstChar { it.uppercase() }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
         Text("Want to go through it together? We'll replay the game and stop at the moments that mattered.", fontSize = 14.sp)
-        ReviewGameButton(controller)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReviewGameButton(controller)
+            // Nothing on the board stops the game: it can go on from here, also a pasted one.
+            if (controller.board.status is GameStatus.Decided) RowButton("Play On", controller::undo, enabled = controller.canUndo)
+        }
     }
 }
 

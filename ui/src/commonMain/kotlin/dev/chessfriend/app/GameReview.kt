@@ -44,6 +44,8 @@ data class GameReview(
     val moments: List<ReviewMoment>,
     /** [side]'s win chance (0 to 100) at the start and after each move; empty without an engine. */
     val chances: List<Float>,
+    /** Whether the game was over when it was written. Null in reviews saved before this was kept. */
+    val finished: Boolean? = null,
 ) {
     /** The story, each moment, the takeaways. */
     val chapterCount: Int get() = moments.size + 2
@@ -63,7 +65,7 @@ data class GameReview(
         /** Moves shown of a better line: enough to see the point, before the engine's guesses drift. */
         private const val MAX_BETTER = 6
 
-        fun of(insights: List<MoveInsight>, moments: List<KeyMoment>, side: Color): GameReview {
+        fun of(insights: List<MoveInsight>, moments: List<KeyMoment>, side: Color, finished: Boolean): GameReview {
             fun chance(eval: Eval) = WinChance.of(eval.forColor(side)).toFloat()
             val evals = listOfNotNull(insights.firstOrNull()?.before?.eval) + insights.mapNotNull { it.after.eval }
             return GameReview(
@@ -72,6 +74,7 @@ data class GameReview(
                 moments = moments.map { of(it, side) },
                 // All or nothing: without an engine only the final mate has one.
                 chances = evals.map(::chance).takeIf { it.size == insights.size + 1 }.orEmpty(),
+                finished = finished,
             )
         }
 

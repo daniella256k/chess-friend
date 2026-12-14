@@ -113,7 +113,8 @@ class Analyzer(
         when (status) {
             is GameStatus.Checkmate -> eval = Eval(Score(mate = 0), matedBy = status.winner)
             GameStatus.Stalemate, is GameStatus.Draw -> eval = Eval(Score(cp = 0))
-            GameStatus.Ongoing -> if (engine != null) {
+            // A position alone is never Decided: that is up to the game.
+            GameStatus.Ongoing, is GameStatus.Decided -> if (engine != null) {
                 val analysis = engine.analyse(fen, settings.limits, settings.multiPv)
                 depth = analysis.depth
                 lines = analysis.lines.filter { it.pv.isNotEmpty() }.map { line ->

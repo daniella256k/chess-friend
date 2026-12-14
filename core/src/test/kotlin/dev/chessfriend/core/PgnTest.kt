@@ -49,6 +49,34 @@ class PgnTest {
     }
 
     @Test
+    fun `keeps the players and how the game ended`() {
+        val text = "[Event \"Rated blitz\"]\n[Date \"2026.11.02\"]\n[White \"Al \\\"Ace\\\" B\"]\n[Black \"Bob\"]\n[Result \"1-0\"]\n" +
+            "[WhiteElo \"1700\"]\n[BlackElo \"?\"]\n[Termination \"Bob resigned\"]\n\n1. e4 e5 1-0"
+        val game = load(text)
+        assertEquals(GameStatus.Decided(Color.WHITE, EndReason.RESIGNATION), game.status)
+        assertEquals(GameSource(2, "Al \"Ace\" B", "Bob", 1700, event = "Rated blitz", date = "2026.11.02"), game.source)
+        val copied = load(game.pgn("Player", "Stockfish"))
+        assertEquals(game.source, copied.source)
+        assertEquals(game.status, copied.status)
+        // Played on, it's no longer that game.
+        game.playSan("Nf3")
+        assertEquals(GameStatus.Ongoing, game.status)
+        assertTrue("[Black \"Stockfish\"]" in game.pgn("Player", "Stockfish"))
+    }
+
+    @Test
+    fun `reads results`() {
+        fun end(text: String) = load(text).status
+        assertEquals(GameStatus.Decided(Color.BLACK), end("1. e4 e5 0-1"))
+        assertEquals(GameStatus.Decided(Color.BLACK, EndReason.TIME), end("[Result \"0-1\"]\n[Termination \"Time forfeit\"]\n1. e4 e5"))
+        assertEquals(GameStatus.Decided(null), end("1. e4 e5 1/2-1/2"))
+        assertEquals(GameStatus.Ongoing, end("1. e4 e5 *"))
+        // What the board shows needs no result.
+        assertEquals(GameStatus.Checkmate(Color.BLACK), end("1. f3 e5 2. g4 Qh4# 0-1"))
+        assertEquals(GameStatus.Draw("threefold repetition"), end("Nf3 Nf6 Ng1 Ng8 ".repeat(2) + "1/2-1/2"))
+    }
+
+    @Test
     fun `takes loose notation`() {
         assertEquals("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. O-O", load("1.e2-e4 e7e5 2.Ng1f3 ♞c6 3.Bf1-c4 Bc5 4.0-0").movetext())
         assertEquals("a8=Q+", load("[FEN \"8/P7/8/8/8/8/k7/4K3 w - - 0 1\"]\n1. a8Q").moves.single().san)

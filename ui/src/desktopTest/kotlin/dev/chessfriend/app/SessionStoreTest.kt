@@ -1,7 +1,11 @@
 package dev.chessfriend.app
 
 import dev.chessfriend.analysis.MoveClass
+import dev.chessfriend.core.Color
+import dev.chessfriend.core.EndReason
 import dev.chessfriend.core.Game
+import dev.chessfriend.core.GameSource
+import dev.chessfriend.core.GameStatus
 import dev.chessfriend.llm.ChatMessage
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -47,6 +51,19 @@ class SessionStoreTest {
     fun `replay stops at the first move that doesn't apply`() {
         val saved = SavedSession(startFen = Game().startFen, moves = listOf("e2e4", "e7e5", "e1e8", "g1f3"))
         assertEquals(game("e2e4", "e7e5").position.fen, SessionStore.game(saved).position.fen)
+    }
+
+    @Test
+    fun `a pasted game keeps its players and result`() {
+        val game = game("e2e4", "e7e5").apply {
+            source = GameSource(2, "Alice", "Bob", 1700, 1650, date = "2026.11.02")
+            ending = GameStatus.Decided(Color.WHITE, EndReason.TIME)
+        }
+        val saved = SessionStore.decode(SessionStore.encode(game, 0, emptyList(), emptyList()))!!
+        val restored = SessionStore.game(saved)
+        assertEquals(game.source, restored.source)
+        assertEquals(game.status, restored.status)
+        assertEquals(GameStatus.Ongoing, SessionStore.game(saved.copy(moves = listOf("e2e4", "e2e4"))).status)
     }
 
     @Test

@@ -30,7 +30,7 @@ object Pgn {
     private val STANDARD_VARIANTS = setOf("", "standard", "chess", "normal", "from position")
 
     fun parse(text: String): PgnResult {
-        val (tags, moves) = firstGame(text.removePrefix("\uFEFF"))
+        val (tags, moves, finalResult) = firstGame(text.removePrefix("\uFEFF"))
 
         val variant = tags["variant"].orEmpty()
         if (variant.lowercase() !in STANDARD_VARIANTS) return PgnResult.Problem("$variant games aren't supported.")
@@ -47,13 +47,41 @@ object Pgn {
                 return PgnResult.Problem("$number $san isn't a legal move.")
             }
         }
+        fun tag(name: String) = tags[name]?.replace(Regex("\\s+"), " ")?.trim()?.take(100)?.takeIf { it.isNotEmpty() && it.any { c -> c !in "?-." } }
+        fun elo(name: String) = tag(name)?.toIntOrNull()?.takeIf { it > 0 }
+        game.source = GameSource(
+            game.moves.size, tag("white"), tag("black"), elo("whiteelo"), elo("blackelo"),
+            tag("event"), tag("site"), tag("date"), tag("round"),
+        )
+        game.ending = ending(game, finalResult ?: tags["result"]?.trim(), tags["termination"].orEmpty())
         return PgnResult.Loaded(game)
     }
 
-    /** The first game's tags (lowercase names) and main-line moves as written, without numbers or glyphs. */
-    private fun firstGame(text: String): Pair<Map<String, String>, List<String>> {
+    /** How [game] ended by its [result], when the final position doesn't already say so. */
+    private fun ending(game: Game, result: String?, termination: String): GameStatus.Decided? {
+        if (game.moves.isEmpty()) return null
+        val status = game.status
+        val how = when {
+            Regex("resign", RegexOption.IGNORE_CASE) in termination -> EndReason.RESIGNATION
+            Regex("\\btime", RegexOption.IGNORE_CASE) in termination -> EndReason.TIME
+            Regex("abandon", RegexOption.IGNORE_CASE) in termination -> EndReason.ABANDONMENT
+            Regex("agree", RegexOption.IGNORE_CASE) in termination -> EndReason.AGREEMENT
+            else -> null
+        }
+        return when (result) {
+            "1-0", "0-1" ->
+                if (status is GameStatus.Checkmate || status == GameStatus.Stalemate) null
+                else GameStatus.Decided(if (result == "1-0") Color.WHITE else Color.BLACK, how)
+            "1/2-1/2", "½-½" -> if (status.isOver) null else GameStatus.Decided(null, how)
+            else -> null
+        }
+    }
+
+    /** The first game's tags (lowercase names), main-line moves as written, without numbers or glyphs, and the result after them (null for `*`). */
+    private fun firstGame(text: String): Triple<Map<String, String>, List<String>, String?> {
         val tags = mutableMapOf<String, String>()
         val moves = mutableListOf<String>()
+        var result: String? = null
         var depth = 0 // inside this many variations
         var i = 0
         fun skipPast(end: Char) { i = text.indexOf(end, i).let { if (it < 0) text.length else it + 1 } }
@@ -83,14 +111,17 @@ object Pgn {
                     while (i < text.length && !text[i].isWhitespace() && text[i] !in "{}()[];") i++
                     if (depth > 0) continue
                     val token = text.substring(from, i)
-                    if (token in RESULTS) break
+                    if (token in RESULTS) {
+                        result = token.takeIf { it != "*" }
+                        break
+                    }
                     val move = token.replace(MOVE_NUMBER, "").substringBefore('$')
                     if (move.isEmpty() || GLYPH.matches(move) || move == "e.p.") continue
                     moves += move.map { FIGURINES[it] ?: it.toString() }.joinToString("")
                 }
             }
         }
-        return tags to moves
+        return Triple(tags, moves, result)
     }
 
     /**

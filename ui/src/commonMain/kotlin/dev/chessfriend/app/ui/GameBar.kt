@@ -71,8 +71,9 @@ private val itemShape = RoundedCornerShape(8.dp)
 @Composable
 internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val actionLabels = maxWidth >= 590.dp
-        val newGameLabel = maxWidth >= 530.dp
+        val actionLabels = maxWidth >= 625.dp
+        val resignLabel = maxWidth >= 690.dp
+        val newGameLabel = maxWidth >= 570.dp
         Row(
             Modifier.fillMaxWidth().height(48.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainer, barShape)
@@ -84,6 +85,7 @@ internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
             // Takes what's left, so a long name is cut short before anything is pushed out of the bar.
             Box(Modifier.weight(1f)) { OpponentButton(controller) }
             BarButton(AppIcons.Undo, "Undo", controller::undo, enabled = controller.canUndo, showLabel = actionLabels)
+            ResignButton(controller, showLabel = resignLabel)
             PgnButton(controller, onPastePgn, showLabel = actionLabels)
             Box(Modifier.padding(horizontal = 5.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
             NewGameAsker(controller) { onNewGame -> BarButton(AppIcons.New, "New Game", onNewGame, showLabel = newGameLabel, filled = true) }
@@ -148,6 +150,15 @@ private fun OpponentButton(controller: AppController) {
                 controller.saveSettings(s.copy(play = s.play.copy(opponent = opponent)))
             },
         )
+    }
+}
+
+@Composable
+private fun ResignButton(controller: AppController, showLabel: Boolean) {
+    var asking by remember { mutableStateOf(false) }
+    Box {
+        BarButton(AppIcons.Resign, "Resign", { asking = true }, enabled = controller.canResign, showLabel = showLabel)
+        ResignPrompt(controller, asking, onDone = { asking = false })
     }
 }
 

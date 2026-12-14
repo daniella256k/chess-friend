@@ -523,6 +523,7 @@ private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPaste
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var resigning by remember { mutableStateOf(false) }
     @Composable
     fun Item(icon: ImageVector, text: String, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
         text = { Text(text) }, enabled = enabled, onClick = { menu = false; onClick() },
@@ -536,9 +537,11 @@ private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPaste
             }
             Item(AppIcons.Paste, "Paste PGN", onClick = onPastePgn)
             ReviewMenuItems(controller, onPick = { menu = false }, onAsked = onOpenCoach)
+            Item(AppIcons.Resign, "Resign", enabled = controller.canResign) { resigning = true }
             Item(AppIcons.Clear, "Clear Chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
         }
         ClearChatPrompt(controller, clearing, onDone = { clearing = false })
+        ResignPrompt(controller, resigning, onDone = { resigning = false })
     }
 }
 

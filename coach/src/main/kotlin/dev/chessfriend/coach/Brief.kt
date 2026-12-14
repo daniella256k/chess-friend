@@ -54,6 +54,8 @@ data class BriefInput(
      * FEN alone, it can see the move history (threefold repetition).
      */
     val gameStatus: GameStatus? = null,
+    /** Who played a pasted game, as a sentence of its own. Null for a game played in the app. */
+    val players: String? = null,
 )
 
 /** What a whole-game review is about. */
@@ -67,6 +69,8 @@ data class GameBriefInput(
     /** Completes "The opponent is ...". */
     val opponent: String? = null,
     val opening: OpeningMatch? = null,
+    /** Who played a pasted game, as a sentence of its own. Null for a game played in the app. */
+    val players: String? = null,
 )
 
 /**
@@ -79,6 +83,7 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         val s = settings
         appendLine("## Game")
         appendLine("The student plays ${input.player.displayName}.")
+        input.players?.let { appendLine(it) }
         val movetext = movetext(input.moves, s.movetextPlies)
         appendLine(if (movetext.isBlank()) "No moves played yet." else "Moves: $movetext")
         input.opening?.let { appendLine(opening(it, input.moves)) }
@@ -153,7 +158,8 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         val hasEvals = input.insights.any { it.before.eval != null }
         fun who(mi: MoveInsight) = if (input.student == null || mi.move.color == input.student) "the student" else "the opponent"
         appendLine("## Game")
-        appendLine(input.student?.let { "The student plays ${it.displayName}." } ?: "The student moved both sides.")
+        appendLine(input.student?.let { "The student plays ${it.displayName}." } ?: if (input.players != null) "The student is studying both sides." else "The student moved both sides.")
+        input.players?.let { appendLine(it) }
         appendLine("Moves: ${movetext(moves, 0)}")
         input.opening?.let { appendLine(opening(it, moves)) }
         input.opponent?.let { appendLine("The opponent is $it.") }

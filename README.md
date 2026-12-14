@@ -36,7 +36,7 @@ Evaluations, move marks and engine lines always come from Stockfish, whoever you
 
 ### ⏪ Step through any game
 
-The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay, and **Copy PGN** copies yours with the opponent, its Elo and the date. While you look back, the coach's reviews and answers are about the position on screen.
+The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay, and **Copy PGN** copies yours with the opponent, its Elo and the date. A pasted game keeps its players, ratings and result, so the coach knows who played and how it ended, also when someone resigned or ran out of time. Choose **Play On** (or **Undo**) to carry on from there. While you look back, the coach's reviews and answers are about the position on screen.
 
 ### 🎬 Review the whole game
 
