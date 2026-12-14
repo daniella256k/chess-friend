@@ -477,7 +477,6 @@ private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPast
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
             val item = Modifier.weight(1f)
             BarItem("Undo", controller::undo, item, enabled = controller.canUndo) { BarIcon(AppIcons.Undo) }
-            BarItem("Review", { controller.reviewLastMove(); onOpenCoach() }, item, enabled = controller.canReview && !controller.coachBusy) { BarIcon(AppIcons.Review) }
             // Says which side you play; a tap switches to the other.
             BarItem(side.displayName, controller::swapSide, item, action = "Switch to ${side.opposite.displayName}") {
                 SideTile(side, 24.dp)
@@ -514,6 +513,7 @@ private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPaste
                 scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) }
             }
             Item(AppIcons.Paste, "Paste PGN", onClick = onPastePgn)
+            Item(AppIcons.Review, "Review", enabled = controller.canReview && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
             Item(AppIcons.Assess, "Assess position", enabled = !controller.coachBusy) { controller.reviewPosition(); onOpenCoach() }
             Item(AppIcons.Clear, "Clear chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
         }
