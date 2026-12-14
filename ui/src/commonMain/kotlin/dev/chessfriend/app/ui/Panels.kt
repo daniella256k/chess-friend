@@ -1,6 +1,7 @@
 package dev.chessfriend.app.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,13 +29,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
@@ -42,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chessfriend.analysis.MoveClass
@@ -51,6 +60,7 @@ import dev.chessfriend.app.AppController
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.MoveRecord
 import dev.chessfriend.core.OpeningMatch
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.graphics.Color as UiColor
 
 /** Vertical eval bar: White's share is White's win chance. */
@@ -233,10 +243,10 @@ fun OpeningLabel(match: OpeningMatch?, modifier: Modifier = Modifier) {
 
 /** The opening as one line, for the narrow layout; an empty line when there is none, so the moves stay put. */
 @Composable
-private fun OpeningLine(match: OpeningMatch?) {
+private fun OpeningLine(match: OpeningMatch?, modifier: Modifier = Modifier, lineHeight: TextUnit = TextUnit.Unspecified) {
     Text(
-        match?.let { "${it.opening.eco}  ${it.opening.name}" }.orEmpty(),
-        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        match?.let { "${it.opening.eco}  ${it.opening.name}" }.orEmpty(), modifier,
+        fontSize = 12.sp, lineHeight = lineHeight, color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
@@ -245,49 +255,96 @@ private fun OpeningLine(match: OpeningMatch?) {
  * Moves and the engine's best line in two single lines, for phones and narrow
  * windows. The moves swipe sideways between two fixed arrows; swiping only
  * looks through them, a tap on one shows its position.
+ *
+ * [tight] is the phone's version, which leaves more height to the board: a lower
+ * moves row, and the engine toggle beside the opening instead of on its own line.
  */
 @Composable
-fun MoveStrip(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit) {
+fun MoveStrip(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit, tight: Boolean = false) {
     val moves = controller.board.moves
     val classes = controller.moveClasses
     val shownPlies = controller.shown.moves.size
-    val scroll = rememberScrollState()
-    // Where each move sits in the row, so the one on screen can be scrolled to the middle.
-    val spans = remember { mutableMapOf<Int, IntRange>() }
-    LaunchedEffect(shownPlies) {
-        // A move just played has no place until it's been laid out.
-        withFrameNanos {}
-        val span = spans[shownPlies - 1]
-        val target = if (shownPlies == 0 || span == null) 0 else (span.first + span.last - scroll.viewportSize) / 2
-        scroll.animateScrollTo(target.coerceIn(0, scroll.maxValue))
-    }
     Column(Modifier.fillMaxWidth()) {
-        OpeningLine(controller.shown.opening)
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepArrow(AppIcons.Previous, "Previous move", controller.canStepBack, controller::stepBack, Modifier.width(44.dp).fillMaxHeight(), bias = -0.6f)
-            Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
-                if (moves.isEmpty()) Text("No moves yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                moves.forEach { m ->
-                    if (m.color == Color.WHITE || m.ply == 0) {
-                        Text(
-                            if (m.color == Color.WHITE) "${m.moveNumber}." else "${m.moveNumber}...", Modifier.padding(start = 6.dp),
-                            fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    MoveCell(
-                        m, classes[m.ply], shown = m.ply == shownPlies - 1, controller::view,
-                        Modifier.onPlaced { val x = it.positionInParent().x.toInt(); spans[m.ply] = x..x + it.size.width },
-                    )
-                }
+        if (tight) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OpeningLine(controller.shown.opening, Modifier.weight(1f), lineHeight = 16.sp)
+                EngineToggle(engineShown, onToggleEngine, Modifier.padding(start = 12.dp), lineHeight = 16.sp)
             }
+        } else {
+            OpeningLine(controller.shown.opening)
+        }
+        Row(Modifier.fillMaxWidth().height(if (tight) 32.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            StepArrow(AppIcons.Previous, "Previous move", controller.canStepBack, controller::stepBack, Modifier.width(44.dp).fillMaxHeight(), bias = -0.6f)
+            MoveRow(moves, classes, shownPlies, controller::view, Modifier.weight(1f).fillMaxHeight())
             StepArrow(AppIcons.Next, "Next move", controller.canStepForward, controller::stepForward, Modifier.width(44.dp).fillMaxHeight(), bias = 0.6f)
         }
-        // A caret header like the desktop sidebar's: it stays put, so it can always close what it opened.
-        Text(
-            "${if (engineShown) "▾" else "▸"} ENGINE",
-            Modifier.clickable(onClick = onToggleEngine).padding(top = 6.dp, bottom = 4.dp, end = 24.dp),
-            fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!tight) EngineToggle(engineShown, onToggleEngine, contentPadding = PaddingValues(top = 6.dp, bottom = 4.dp, end = 24.dp))
         if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
     }
+}
+
+/** The moves in a line that swipes sideways, with the one on screen ([shownPlies] counts the moves up to it) kept in the middle. */
+@Composable
+internal fun MoveRow(
+    moves: List<MoveRecord>,
+    classes: Map<Int, MoveClass>,
+    shownPlies: Int,
+    onView: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState(),
+) {
+    // Where each move sits in the row, so the one on screen can be scrolled to the middle.
+    val spans = remember { mutableStateMapOf<Int, IntRange>() }
+    // Once someone scrolls the row themselves, it stays where they left it until the next step.
+    var browsing by remember { mutableStateOf(false) }
+    LaunchedEffect(shownPlies) {
+        browsing = false
+        // Not just once: marks arrive after their moves and widen the row, pushing the move out of view.
+        snapshotFlow { Triple(spans[shownPlies - 1], scroll.viewportSize, scroll.maxValue) }.collectLatest { (span, viewport, max) ->
+            if (browsing) return@collectLatest
+            // A move just played has no place until it's been laid out.
+            val target = if (shownPlies == 0) 0 else if (span == null) return@collectLatest else (span.first + span.last - viewport) / 2
+            scroll.animateScrollTo(target.coerceIn(0, max))
+        }
+    }
+    val noticeScrolling = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val type = awaitPointerEvent(PointerEventPass.Initial).type
+                if (type == PointerEventType.Press || type == PointerEventType.Scroll) browsing = true
+            }
+        }
+    }
+    Row(modifier.then(noticeScrolling).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+        if (moves.isEmpty()) Text("No moves yet", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        moves.forEach { m ->
+            if (m.color == Color.WHITE || m.ply == 0) {
+                Text(
+                    if (m.color == Color.WHITE) "${m.moveNumber}." else "${m.moveNumber}...", Modifier.padding(start = 6.dp),
+                    fontSize = 13.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            MoveCell(
+                m, classes[m.ply], shown = m.ply == shownPlies - 1, onView,
+                Modifier.onPlaced { val x = it.positionInParent().x.toInt(); spans[m.ply] = x..x + it.size.width },
+            )
+        }
+    }
+}
+
+/** A caret header like the desktop sidebar's: it stays put, so it can always close what it opened. */
+@Composable
+private fun EngineToggle(
+    shown: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    lineHeight: TextUnit = TextUnit.Unspecified,
+) {
+    Text(
+        "${if (shown) "▾" else "▸"} ENGINE",
+        modifier.clickable(onClick = onToggle).padding(contentPadding),
+        fontSize = 11.sp, lineHeight = lineHeight, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

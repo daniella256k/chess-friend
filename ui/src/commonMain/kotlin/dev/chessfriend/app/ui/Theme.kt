@@ -20,6 +20,8 @@ object Palette {
     val stepDisabled = Color(0xFF7D736A)
     /** Behind the king that shows your colour: a neutral grey both white and black stand out on. */
     val sideTile = Color(0xFFB9B8B6)
+    /** The board's rim, where captured pieces sit: darker than the dark squares, light enough for black pieces. */
+    val boardRim = Color(0xFF7A5840)
     val fish = Color(0xFF8CC4DC)
     val fishTile = Color(0xFF24404D)
     val maia = Color(0xFFC3A6F2)

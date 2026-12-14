@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,13 +26,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -245,6 +253,40 @@ fun capturedPieces(moves: List<dev.chessfriend.core.MoveRecord>, victim: Color):
         .filter { it.color == victim }
         .map { it.type }
         .sortedBy { listOf(PieceType.PAWN, PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN, PieceType.KING).indexOf(it) }
+
+/**
+ * [board] between two wooden edges, [rim] tall each, that hold the pieces each player has
+ * taken: [topColor]'s above, the other's below. Nothing is clipped, so a dragged piece can leave the board.
+ */
+@Composable
+fun RimmedBoard(
+    moves: List<dev.chessfriend.core.MoveRecord>,
+    topColor: Color,
+    rim: Dp,
+    modifier: Modifier = Modifier,
+    board: @Composable () -> Unit,
+) {
+    Column(modifier.boardRim(rim)) {
+        val captured = Modifier.fillMaxWidth().height(rim).padding(horizontal = 5.dp, vertical = 2.dp)
+        CapturedStrip(moves, topColor, captured)
+        board()
+        CapturedStrip(moves, topColor.opposite, captured)
+    }
+}
+
+/**
+ * The two edges, rounded on the outside. They reach a little under the board: the phone
+ * rounds its position to whole pixels, and a gap would show between them.
+ */
+private fun Modifier.boardRim(height: Dp): Modifier = drawBehind {
+    val band = height.toPx() + 1.dp.toPx()
+    val corner = CornerRadius(5.dp.toPx())
+    val edges = Path().apply {
+        addRoundRect(RoundRect(Rect(0f, 0f, size.width, band), topLeft = corner, topRight = corner))
+        addRoundRect(RoundRect(Rect(0f, size.height - band, size.width, size.height), bottomLeft = corner, bottomRight = corner))
+    }
+    drawPath(edges, Palette.boardRim)
+}
 
 /** A strip of small pieces [captor] has taken, grouped by type (pieces of a group overlap). */
 @Composable

@@ -156,23 +156,24 @@ private fun PlayScreen(
         TopBar(controller, onOpenOptions, onOpenSettings)
         // The board gets what's left after the bars, the move strip and a usable coach card.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val besideBoard = (if (showEval) 20.dp else 0.dp) + 48.dp + 98.dp
-            val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - 122.dp).coerceAtLeast(160.dp)
+            val rim = 24.dp
+            val moveStrip = 52.dp
+            val coachCard = 109.dp
+            val besideBoard = (if (showEval) 20.dp else 0.dp) + rim * 2 + moveStrip
+            val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - coachCard).coerceAtLeast(160.dp)
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (showEval) {
                         EvalStrip(controller.currentInsight, controller.flipped, Modifier.width(boardSide).height(14.dp))
                         Spacer(Modifier.height(6.dp))
                     }
-                    CapturedStrip(board.moves, topColor, Modifier.width(boardSide).height(20.dp))
-                    Spacer(Modifier.height(4.dp))
-                    // The board itself is drawn by MorphingBoard, over this slot.
-                    Spacer(Modifier.size(boardSide).onGloballyPositioned { slots.play = it.boundsInRoot() })
-                    Spacer(Modifier.height(4.dp))
-                    CapturedStrip(board.moves, topColor.opposite, Modifier.width(boardSide).height(20.dp))
+                    RimmedBoard(board.moves, topColor, rim, Modifier.width(boardSide)) {
+                        // The board itself is drawn by MorphingBoard, over this slot.
+                        Spacer(Modifier.size(boardSide).onGloballyPositioned { slots.play = it.boundsInRoot() })
+                    }
                 }
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    MoveStrip(controller, engineShown, onToggleEngine)
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
+                    MoveStrip(controller, engineShown, onToggleEngine, tight = true)
                 }
                 CoachPeek(controller, sheet, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp))
             }
