@@ -92,7 +92,7 @@ private val CHAT = listOf(
         text = "Right on time. The c-file is the only open file, and your rook got there first.",
     ),
     CoachEntry(
-        4, EntryKind.MOVE_REVIEW, "Review of 12. Qb3 Nc6", classification = MoveClass.EXCELLENT, coversPlies = 24,
+        4, EntryKind.MOVE_REVIEW, "Review of 12. Qb3 Nc6", classification = MoveClass.GOOD, coversPlies = 24,
         prompt = "(the brief)",
         text = """
             **A good, active move, and the game is still balanced.** Your queen connects the rooks and eyes b5 and d5.

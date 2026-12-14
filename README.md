@@ -50,7 +50,7 @@ The LLM never has to read the board on its own. Each request carries a **brief**
 | ⚖️ | Material, plus attacked and undefended pieces |
 | 🗺️ | ASCII boards of the last few positions |
 
-The coach explains those facts instead of inventing its own. Curious what it was told? Every coach message has a **Show coach view** toggle with the exact brief.
+The coach explains those facts instead of inventing its own. Curious what it was told? Every coach message has a **Show Coach View** toggle with the exact brief.
 
 ---
 
