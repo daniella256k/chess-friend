@@ -10,7 +10,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
@@ -47,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +81,7 @@ import dev.chessfriend.app.EntryKind
 fun CoachPanel(
     controller: AppController,
     onOpenSettings: () -> Unit,
+    onManageCoaches: () -> Unit,
     modifier: Modifier = Modifier,
     /** On phones, where the panel is a sheet: a handle on top that closes it on tap or a swipe down. */
     onCollapse: (() -> Unit)? = null,
@@ -83,7 +90,7 @@ fun CoachPanel(
 ) {
     Column(modifier) {
         onCollapse?.let { Handle(Modifier.clickable(onClick = it).then(collapseDrag ?: Modifier.swipe(onDown = it))) }
-        CoachHeader(controller, onOpenSettings)
+        CoachHeader(controller, onOpenSettings, onManageCoaches)
         Spacer(Modifier.height(8.dp))
 
         val entries = controller.coachEntries
@@ -93,11 +100,11 @@ fun CoachPanel(
         Spacer(Modifier.height(8.dp))
         QuestionInput(onSend = controller::ask, onStop = controller::stopCoach.takeIf { controller.coachBusy }) {
             RowButton(
-                "Review last move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy,
+                "Review Last Move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy,
                 leading = { Icon(AppIcons.Review, null, Modifier.size(16.dp)) },
             )
             RowButton(
-                "Assess position", controller::reviewPosition, enabled = !controller.coachBusy,
+                "Assess Position", controller::reviewPosition, enabled = !controller.coachBusy,
                 leading = { Icon(AppIcons.Assess, null, Modifier.size(16.dp)) },
             )
         }
@@ -165,13 +172,13 @@ private fun ChatList(entries: List<CoachEntry>, onRetry: ((Long) -> Unit)?) {
                 onClick = { follow = true; scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            ) { Text("Jump to latest", Modifier.padding(horizontal = 12.dp), fontSize = 12.sp) }
+            ) { Text("Jump to Latest", Modifier.padding(horizontal = 12.dp), fontSize = 12.sp) }
         }
     }
 }
 
 @Composable
-private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
+private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit, onManageCoaches: () -> Unit) {
     // Settings never moves: everything else shares what's left and truncates.
     // Two rows: the title over the auto-review checkbox, the persona over the model.
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
@@ -181,7 +188,7 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceAround) {
-            PersonaPicker(controller)
+            PersonaPicker(controller, onManageCoaches)
             val model = controller.settings.activeProfile.model.ifBlank { "no model selected" }
             Text(
                 "${controller.settings.provider.active.displayName}: $model",
@@ -199,7 +206,7 @@ private fun CoachHeader(controller: AppController, onOpenSettings: () -> Unit) {
 private fun ClearChatButton(controller: AppController) {
     var asking by remember { mutableStateOf(false) }
     Box {
-        BarButton(AppIcons.Clear, "Clear chat", { asking = true }, enabled = controller.coachEntries.isNotEmpty(), iconSize = 19.dp)
+        BarButton(AppIcons.Clear, "Clear Chat", { asking = true }, enabled = controller.coachEntries.isNotEmpty(), iconSize = 19.dp)
         ClearChatPrompt(controller, asking, onDone = { asking = false })
     }
 }
@@ -215,13 +222,13 @@ internal fun NewGameAsker(controller: AppController, modifier: Modifier = Modifi
     var asking by remember { mutableStateOf(false) }
     Box(modifier) {
         button { if (controller.newGameLosesWork) asking = true else controller.newGame() }
-        ConfirmPrompt("Start a new game?", "The current game and chat will be lost.", "New game", asking, { asking = false }, controller::newGame)
+        ConfirmPrompt("Start a new game?", "The current game and chat will be lost.", "New Game", asking, { asking = false }, controller::newGame)
     }
 }
 
 /** A small question next to the button that raised it. */
 @Composable
-private fun ConfirmPrompt(title: String, detail: String, action: String, open: Boolean, onDone: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmPrompt(title: String, detail: String, action: String, open: Boolean, onDone: () -> Unit, onConfirm: () -> Unit) {
     DropdownMenu(expanded = open, onDismissRequest = onDone) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -252,7 +259,7 @@ private fun AutoReviewCheckbox(controller: AppController) {
 }
 
 @Composable
-private fun PersonaPicker(controller: AppController) {
+private fun PersonaPicker(controller: AppController, onManageCoaches: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         // A plain label, not a TextButton: no extra padding, so it lines up with the model line below.
@@ -262,18 +269,48 @@ private fun PersonaPicker(controller: AppController) {
             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        val scheme = MaterialTheme.colorScheme
+        val scroll = rememberScrollState()
+        var footerHeight by remember { mutableIntStateOf(0) }
+        DropdownMenu(
+            expanded = open, onDismissRequest = { open = false }, scrollState = scroll,
+            // The footer's shade is drawn on the menu itself, to reach its edge past the menu's own padding.
+            // In a list too long to fit, it scrolls along with the footer.
+            modifier = Modifier.drawBehind {
+                val top = size.height - MenuPadding.toPx() - footerHeight + (scroll.maxValue - scroll.value)
+                if (top < size.height) drawRect(scheme.surfaceContainerHighest, Offset(0f, top), Size(size.width, size.height - top))
+            },
+        ) {
             controller.personas.forEach { name ->
-                DropdownMenuItem(text = { Text(name) }, onClick = { open = false; controller.selectPersona(name) })
-            }
-            openFolder?.let { openDir ->
+                val inUse = name == controller.settings.coach.systemPrompt
                 DropdownMenuItem(
-                    text = { Text("Open prompts folder", fontStyle = FontStyle.Italic) },
-                    onClick = { open = false; openDir(controller.promptsDir) },
+                    text = { Text(name, color = if (inUse) scheme.primary else scheme.onSurface, fontWeight = if (inUse) FontWeight.SemiBold else null) },
+                    onClick = { open = false; controller.selectPersona(name) },
                 )
+            }
+            Spacer(Modifier.height(MenuPadding))
+            Column(Modifier.fillMaxWidth().onSizeChanged { footerHeight = it.height }.padding(top = MenuPadding)) {
+                MenuAction(AppIcons.Edit, "Manage Coaches") { open = false; onManageCoaches() }
+                openFolder?.let { openDir ->
+                    MenuAction(AppIcons.Folder, "Open Prompts Folder") { open = false; openDir(controller.promptsDir) }
+                }
             }
         }
     }
+}
+
+/** The space Material leaves above and below a menu's items. */
+private val MenuPadding = 8.dp
+
+/** Something the coach menu does, set apart from the coaches it lists. */
+@Composable
+private fun MenuAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.primary
+    DropdownMenuItem(
+        text = { Text(label, color = color, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+        leadingIcon = { Icon(icon, null, Modifier.size(19.dp), tint = color) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -369,7 +406,7 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (()
         }
         Spacer(Modifier.height(6.dp))
 
-        entry.prompt?.let { Collapsible("Coach view", it, startOpen = false, mono = true) }
+        entry.prompt?.let { Collapsible("Coach View", it, startOpen = false, mono = true) }
         if (entry.reasoning.isNotEmpty()) Collapsible("Thinking", entry.reasoning, startOpen = false, mono = false)
 
         if (isUser) {
@@ -399,7 +436,7 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (()
 private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: Boolean) {
     var open by remember { mutableStateOf(startOpen) }
     Text(
-        (if (open) "▾ Hide " else "▸ Show ") + label.replaceFirstChar { it.lowercase() },
+        (if (open) "▾ Hide " else "▸ Show ") + label,
         Modifier.clickable { open = !open }.padding(vertical = 4.dp),
         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

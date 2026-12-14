@@ -97,6 +97,7 @@ fun PhoneApp(
     onToggleEngine: () -> Unit,
     onOpenSettings: () -> Unit,
     onPastePgn: () -> Unit,
+    onManageCoaches: () -> Unit,
     coachOpenAtStart: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
@@ -123,7 +124,7 @@ fun PhoneApp(
             if (p > 0f) {
                 // Blocks touches to the board screen underneath while the coach is (partly) up.
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
-                    CoachScreen(controller, sheet, slots, progress::value, onOpenSettings)
+                    CoachScreen(controller, sheet, slots, progress::value, onOpenSettings, onManageCoaches)
                 }
             }
             MorphingBoard(controller, sheet, slots, p)
@@ -328,7 +329,7 @@ private fun plainPreview(markdown: String): String =
 
 /** The coach open: a board thumbnail with the game state on top, the full coach panel below. */
 @Composable
-private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: BoardSlots, progress: () -> Float, onOpenSettings: () -> Unit) {
+private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: BoardSlots, progress: () -> Float, onOpenSettings: () -> Unit, onManageCoaches: () -> Unit) {
     val onClose = sheet::close
     val board = controller.shown
     Column(Modifier.fillMaxSize()) {
@@ -358,7 +359,7 @@ private fun CoachScreen(controller: AppController, sheet: CoachSheet, slots: Boa
             }
         }
         CoachPanel(
-            controller, onOpenSettings,
+            controller, onOpenSettings, onManageCoaches,
             Modifier.weight(1f).fillMaxWidth()
                 // The panel slides up from the bottom edge as the sheet opens.
                 .graphicsLayer { translationY = (1f - progress()) * size.height }
@@ -484,7 +485,7 @@ private fun BottomBar(controller: AppController, onOpenCoach: () -> Unit, onPast
                 Icon(AppIcons.SwapAcross, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
             }
             NewGameAsker(controller, item) { onNewGame ->
-                BarItem("New game", onNewGame, Modifier.fillMaxWidth()) {
+                BarItem("New Game", onNewGame, Modifier.fillMaxWidth()) {
                     Box(Modifier.size(38.dp, 24.dp).background(scheme.primaryContainer, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                         Icon(AppIcons.New, null, Modifier.size(18.dp), tint = scheme.onPrimaryContainer)
                     }
@@ -514,8 +515,8 @@ private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPaste
             }
             Item(AppIcons.Paste, "Paste PGN", onClick = onPastePgn)
             Item(AppIcons.Review, "Review", enabled = controller.canReview && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
-            Item(AppIcons.Assess, "Assess position", enabled = !controller.coachBusy) { controller.reviewPosition(); onOpenCoach() }
-            Item(AppIcons.Clear, "Clear chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
+            Item(AppIcons.Assess, "Assess Position", enabled = !controller.coachBusy) { controller.reviewPosition(); onOpenCoach() }
+            Item(AppIcons.Clear, "Clear Chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
         }
         ClearChatPrompt(controller, clearing, onDone = { clearing = false })
     }

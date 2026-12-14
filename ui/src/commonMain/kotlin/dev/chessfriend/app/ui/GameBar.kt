@@ -86,7 +86,7 @@ internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
             BarButton(AppIcons.Undo, "Undo", controller::undo, enabled = controller.canUndo, showLabel = actionLabels)
             PgnButton(controller, onPastePgn, showLabel = actionLabels)
             Box(Modifier.padding(horizontal = 5.dp).size(1.dp, 22.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            NewGameAsker(controller) { onNewGame -> BarButton(AppIcons.New, "New game", onNewGame, showLabel = newGameLabel, filled = true) }
+            NewGameAsker(controller) { onNewGame -> BarButton(AppIcons.New, "New Game", onNewGame, showLabel = newGameLabel, filled = true) }
         }
     }
 }
@@ -96,7 +96,7 @@ internal fun GameBar(controller: AppController, onPastePgn: () -> Unit) {
 private fun SideButton(controller: AppController) {
     val play = controller.settings.play
     val side = play.playerColor
-    val tip = if (play.vsEngine) "Switch to ${side.opposite.displayName}" else "View from ${side.opposite.displayName}'s side"
+    val tip = if (play.vsEngine) "Switch to ${side.opposite.displayName}" else "View from ${side.opposite.displayName}'s Side"
     Tip(tip) {
         BarItem(controller::swapSide) {
             SideTile(side, 28.dp)
@@ -135,7 +135,7 @@ private fun OpponentButton(controller: AppController) {
                 controller.saveSettings(s.copy(play = s.play.withElo(elo)))
             }
         }
-        Icon(AppIcons.Down, "Choose opponent", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(AppIcons.Down, "Choose Opponent", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
         for (opponent in Opponent.entries) DropdownMenuItem(

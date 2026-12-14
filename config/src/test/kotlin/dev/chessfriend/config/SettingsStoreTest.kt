@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -232,6 +233,52 @@ class SettingsStoreTest {
     }
 
     private fun sha(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun `coaches are created, renamed and deleted`() {
+        val lib = PromptLibrary(tempDir()).apply { ensureDefaults() }
+        lib.saveCoach(null, "Pirate Pete", "Arr")
+        assertEquals("Arr", lib.load("Pirate Pete").system)
+        // Only the case changes: the same file on Windows and macOS, and it must survive.
+        lib.saveCoach("Pirate Pete", "pirate pete", "Arr!")
+        assertEquals(listOf("annotator", "beginner", "coach", "pirate pete"), lib.systemPrompts())
+        lib.saveCoach("pirate pete", "Captain", "Ahoy")
+        assertEquals(listOf("Captain", "annotator", "beginner", "coach"), lib.systemPrompts())
+        assertEquals("Ahoy", lib.coachText("Captain"))
+        lib.deleteCoach("Captain")
+        assertEquals(listOf("annotator", "beginner", "coach"), lib.systemPrompts())
+    }
+
+    @Test
+    fun `bad coach names are refused`() {
+        val lib = PromptLibrary(tempDir()).apply { ensureDefaults() }
+        lib.saveCoach(null, "Pete", "Arr")
+        for (bad in listOf("", "  ", "../x", "a\\b", "a:b", "what?", "CON", "nul.txt", "lpt1", ".hidden", "dot.", " x", "a\nb", "x".repeat(41), "Coach", "pete")) {
+            assertTrue(lib.nameProblem(bad) != null, "'$bad' should be refused")
+        }
+        for (good in listOf("Pirate Pete", "Dr. No", "Zoë", "console", "コーチ")) assertEquals(null, lib.nameProblem(good))
+        assertEquals(null, lib.nameProblem("PETE", current = "Pete"))
+        assertTrue(lib.nameProblem("coach", current = "Pete") != null)
+        assertFailsWith<IllegalArgumentException> { lib.saveCoach(null, "coach", "x") }
+    }
+
+    @Test
+    fun `built-in coaches can be edited and reset, not renamed or deleted`() {
+        val dir = tempDir()
+        val lib = PromptLibrary(dir).apply { ensureDefaults() }
+        val original = lib.coachText("beginner")
+        assertFalse(lib.coaches().any { it.edited })
+        lib.saveCoach("beginner", "beginner", "Mine")
+        lib.ensureDefaults()
+        assertEquals("Mine", lib.coachText("beginner"))
+        assertEquals(listOf("beginner"), lib.coaches().filter { it.edited }.map { it.name })
+        assertFailsWith<IllegalArgumentException> { lib.saveCoach("beginner", "novice", "Mine") }
+        assertFailsWith<IllegalArgumentException> { lib.deleteCoach("beginner") }
+        lib.resetCoach("beginner")
+        assertEquals(original, lib.coachText("beginner"))
+        assertFalse(lib.coaches().any { it.edited })
+        assertEquals(sha(original), manifestOf(dir)["system/beginner.md"]) // so updates reach it again
+    }
 
     @Test
     fun `dpapi round trip on windows`() {

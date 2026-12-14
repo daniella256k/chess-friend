@@ -17,6 +17,7 @@ import dev.chessfriend.coach.CoachSession
 import dev.chessfriend.coach.CoachSettings
 import dev.chessfriend.config.AppPaths
 import dev.chessfriend.config.AppSettings
+import dev.chessfriend.config.CoachFile
 import dev.chessfriend.config.EngineSettings
 import dev.chessfriend.config.Opponent
 import dev.chessfriend.config.PlaySettings
@@ -134,8 +135,10 @@ class AppController(
 
     var settings by mutableStateOf(store.load())
         private set
-    var personas by mutableStateOf(emptyList<String>())
+    /** The coach personas to choose from. */
+    var coaches by mutableStateOf(emptyList<CoachFile>())
         private set
+    val personas: List<String> get() = coaches.map { it.name }
 
     private var game = Game()
     /** The game as it stands, at its latest move. */
@@ -223,7 +226,7 @@ class AppController(
 
     init {
         prompts.ensureDefaults()
-        personas = prompts.systemPrompts()
+        coaches = prompts.coaches()
         if (settings.coach.systemPrompt !in personas) {
             settings = store.save(settings.copy(coach = settings.coach.copy(systemPrompt = "coach")))
         }
@@ -830,7 +833,7 @@ class AppController(
     fun saveSettings(new: AppSettings) {
         val old = settings
         settings = store.save(new)
-        personas = prompts.systemPrompts()
+        coaches = prompts.coaches()
         applyNonEngineSettings(settings)
         // Turning auto-review off drops a review still waiting out its delay; one already streaming finishes.
         if (old.coach.autoReview && !settings.coach.autoReview) pendingReview?.cancel()
@@ -857,9 +860,45 @@ class AppController(
     fun setAutoReview(on: Boolean) = saveSettings(settings.copy(coach = settings.coach.copy(autoReview = on)))
 
     fun reloadPrompts() {
-        personas = prompts.systemPrompts()
         session.prompts = prompts.load(settings.coach.systemPrompt)
+        coaches = prompts.coaches()
         dropStalePersona()
+    }
+
+    fun coachText(name: String): String? = runCatching { prompts.coachText(name) }.getOrNull()
+
+    val newCoachText: String get() = prompts.starterText()
+
+    /**
+     * Saves a coach (see [PromptLibrary.saveCoach]) and returns what's wrong, in words for
+     * the user, or null. A new coach is selected; the one in use stays so when renamed,
+     * and its new text applies from the next message.
+     */
+    fun saveCoach(original: String?, name: String, text: String): String? {
+        prompts.nameProblem(name, original)?.let { return it }
+        if (text.isBlank()) return "Write some instructions."
+        val select = original == null || original == settings.coach.systemPrompt
+        val saved = runCatching { prompts.saveCoach(original, name, text) }
+        if (saved.isFailure) {
+            reloadPrompts()
+            return "Couldn't save the coach. Check that there's free space and try again."
+        }
+        if (select) selectPersona(name) else reloadPrompts()
+        return null
+    }
+
+    /** Deletes a custom coach; the default takes over if it was in use. Returns what went wrong, or null. */
+    fun deleteCoach(name: String): String? {
+        val done = runCatching { prompts.deleteCoach(name) }
+        reloadPrompts()
+        return if (done.isSuccess) null else "Couldn't delete $name. Try again."
+    }
+
+    /** Puts a built-in coach back to its original text. Returns what went wrong, or null. */
+    fun resetCoach(name: String): String? {
+        val done = runCatching { prompts.resetCoach(name) }
+        reloadPrompts()
+        return if (done.isSuccess) null else "Couldn't reset $name. Try again."
     }
 
     /** A retired or deleted persona falls back to the default, so the header matches what load() uses. */

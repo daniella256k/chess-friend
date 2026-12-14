@@ -88,11 +88,11 @@ On macOS and Linux, use `./gradlew` instead of `.\gradlew.bat` throughout.
    - **macOS:** `brew install stockfish`
    - **Debian or Ubuntu:** `sudo apt install stockfish`
    - **Windows, or anywhere:** [download it](https://stockfishchess.org/download/) and put the `stockfish*` program in the `.chess-friend/engines` folder in your home folder (`%USERPROFILE%\.chess-friend\engines\` on Windows), or set its path in **Settings → Engine**.
-2. **💬 An LLM.** In **Settings → Provider**, choose OpenRouter, OpenAI, or Custom (any OpenAI-compatible server). Enter your API key and pick a model; **Browse models** lists what the provider offers.
+2. **💬 An LLM.** In **Settings → Provider**, choose OpenRouter, OpenAI, or Custom (any OpenAI-compatible server). Enter your API key and pick a model; **Browse Models** lists what the provider offers.
 
 That's it. Make a move and say hi to your coach.
 
-If Stockfish ever crashes or stops responding, the app says so and shows a **Restart engine** button.
+If Stockfish ever crashes or stops responding, the app says so and shows a **Restart Engine** button.
 
 ---
 
@@ -105,7 +105,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 | --- | --- |
 | `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
 | `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). On macOS and Linux there is no such file: keys are saved **unencrypted** in `settings.json`, readable only by your user account. A key file that can't be decrypted is left alone until you enter a new key, then kept as a copy. To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
-| `prompts/system/*.md` | Coach personas. Pick one in the coach header; add a file to add a persona. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
+| `prompts/system/*.md` | Coach personas. Pick one in the coach header; write, edit, copy and delete them in the app under **Manage Coaches** (same menu), or add a file here. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
 | `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |
 
@@ -113,7 +113,7 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 
 - **Placeholders:** `{{brief}}`, `{{player}}`, `{{move}}`, `{{reply}}`, `{{moves}}`, `{{question}}`.
 - Text inside `<brief>...</brief>` is dropped from the chat history on later turns, so old positions don't pile up.
-- Default prompt files you haven't edited are updated when the app updates; ones you've edited are left alone. **Delete one to get the default back.**
+- Default prompt files you haven't edited are updated when the app updates; ones you've edited are left alone. **Delete one to get the default back**, or use Reset under Manage Coaches for a built-in coach.
 
 ### 🎛️ Request options
 

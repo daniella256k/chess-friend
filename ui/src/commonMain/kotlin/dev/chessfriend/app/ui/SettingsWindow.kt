@@ -69,32 +69,36 @@ import kotlin.math.roundToInt
  * UI live here; everything else (thresholds, prompt text) is in files.
  */
 @Composable
-fun SettingsWindow(controller: AppController, onClose: () -> Unit) {
+fun SettingsWindow(controller: AppController, coaches: CoachManager, onClose: () -> Unit) {
     PlatformDialog(title = "Settings", width = 720.dp, height = 680.dp, onClose = onClose) {
-        SettingsContent(controller, onClose)
+        SettingsContent(controller, onClose, onManageCoaches = coaches::open)
+        // Opened from inside this window, so it belongs to it and stays in front of it.
+        if (coaches.isOpen) CoachManagerWindow(controller, coaches)
     }
 }
 
 /** Settings as a full-screen page with a back button, for phones. */
 @Composable
-fun SettingsPage(controller: AppController, onClose: () -> Unit, initialTab: Int = 0) {
+fun SettingsPage(controller: AppController, onClose: () -> Unit, onManageCoaches: () -> Unit = {}, initialTab: Int = 0) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose, Modifier.size(48.dp)) { Icon(AppIcons.Back, "Back") }
                 Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
-            Box(Modifier.weight(1f)) { SettingsContent(controller, onClose, initialTab) }
+            Box(Modifier.weight(1f)) { SettingsContent(controller, onClose, onManageCoaches, initialTab) }
         }
     }
 }
 
-private val tabs = listOf("Provider", "Coach", "Engine", "Play & board", "About")
+private val tabs = listOf("Provider", "Coach", "Engine", "Play & Board", "About")
 
 /** The settings UI without its window, so it can also be rendered headlessly. */
 @Composable
-fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: Int = 0) {
-    var draft by remember { mutableStateOf(controller.settings) }
+fun SettingsContent(controller: AppController, onClose: () -> Unit, onManageCoaches: () -> Unit = {}, initialTab: Int = 0) {
+    var edited by remember { mutableStateOf(controller.settings) }
+    // The coach is chosen live, not on Save: an old draft could bring back one that was just renamed or deleted.
+    val draft = edited.copy(coach = edited.coach.copy(systemPrompt = controller.settings.coach.systemPrompt))
     var tab by remember { mutableIntStateOf(initialTab) }
     val changed = draft != controller.settings
 
@@ -116,10 +120,10 @@ fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: 
                             verticalArrangement = Arrangement.spacedBy(24.dp),
                         ) {
                             when (tab) {
-                                0 -> ProviderTab(controller, draft) { draft = it }
-                                1 -> CoachTab(controller, draft) { draft = it }
-                                2 -> EngineTab(controller, draft) { draft = it }
-                                3 -> PlayTab(draft) { draft = it }
+                                0 -> ProviderTab(controller, draft) { edited = it }
+                                1 -> CoachTab(controller, draft, onManageCoaches) { edited = it }
+                                2 -> EngineTab(controller, draft) { edited = it }
+                                3 -> PlayTab(draft) { edited = it }
                                 4 -> AboutTab(controller)
                             }
                         }
@@ -129,7 +133,7 @@ fun SettingsContent(controller: AppController, onClose: () -> Unit, initialTab: 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ShrinkRow(Modifier.weight(1f)) {
-                        openFolder?.let { open -> RowButton("Open config folder", { open(controller.homeDir) }, style = RowButtonStyle.Text) }
+                        openFolder?.let { open -> RowButton("Open Config Folder", { open(controller.homeDir) }, style = RowButtonStyle.Text) }
                     }
                     Spacer(Modifier.width(8.dp))
                     RowButton(if (changed) "Cancel" else "Close", onClose, style = RowButtonStyle.Text)
@@ -185,16 +189,17 @@ private fun ProviderTab(controller: AppController, s: AppSettings, set: (AppSett
 }
 
 @Composable
-private fun CoachTab(controller: AppController, s: AppSettings, set: (AppSettings) -> Unit) {
+private fun CoachTab(controller: AppController, s: AppSettings, onManageCoaches: () -> Unit, set: (AppSettings) -> Unit) {
     val c = s.coach
     fun setCoach(new: CoachPrefs) = set(s.copy(coach = new))
 
     Group("Persona") {
-        Choice("System prompt", c.systemPrompt, controller.personas.ifEmpty { listOf(c.systemPrompt) }, { it }) { setCoach(c.copy(systemPrompt = it)) }
+        Choice("Coach", c.systemPrompt, controller.personas, { it }, hint = "Changes right away, without Save.", onChange = controller::selectPersona)
+        SettingRow("Coaches", hint = "Write your own, or edit the ones that come with the app.") { RowButton("Manage Coaches", onManageCoaches) }
         // The prompts folder is only reachable where it can be opened (desktop).
         openFolder?.let { open ->
-            SettingRow("Prompt files", hint = "Add a .md file to prompts/system to add a persona. The message templates are in prompts/.") {
-                RowButton("Open folder", { open(controller.promptsDir) })
+            SettingRow("Prompt files", hint = "Coaches are the .md files in prompts/system. The message templates are in prompts/.") {
+                RowButton("Open Folder", { open(controller.promptsDir) })
             }
         }
     }
@@ -307,9 +312,9 @@ private fun Toggle(label: String, value: Boolean, hint: String? = null, onChange
 }
 
 @Composable
-private fun <T> Choice(label: String, value: T, options: List<T>, name: (T) -> String, onChange: (T) -> Unit) {
+private fun <T> Choice(label: String, value: T, options: List<T>, name: (T) -> String, hint: String? = null, onChange: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    SettingRow(label) {
+    SettingRow(label, hint = hint) {
         Box {
             RowButton("${name(value)} \u25BE", { open = true })
             DropdownMenu(open, { open = false }) {

@@ -172,8 +172,8 @@ private fun StepArrow(icon: ImageVector, label: String, enabled: Boolean, onClic
 @Composable
 fun StepArrows(canBack: Boolean, canForward: Boolean, onBack: () -> Unit, onForward: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.height(36.dp)) {
-        StepArrow(AppIcons.Previous, "Previous move", canBack, onBack, Modifier.weight(1f).fillMaxHeight(), bias = -0.35f)
-        StepArrow(AppIcons.Next, "Next move", canForward, onForward, Modifier.weight(1f).fillMaxHeight(), bias = 0.35f)
+        StepArrow(AppIcons.Previous, "Previous Move", canBack, onBack, Modifier.weight(1f).fillMaxHeight(), bias = -0.35f)
+        StepArrow(AppIcons.Next, "Next Move", canForward, onForward, Modifier.weight(1f).fillMaxHeight(), bias = 0.35f)
     }
 }
 
@@ -274,9 +274,9 @@ fun MoveStrip(controller: AppController, engineShown: Boolean, onToggleEngine: (
             OpeningLine(controller.shown.opening)
         }
         Row(Modifier.fillMaxWidth().height(if (tight) 32.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepArrow(AppIcons.Previous, "Previous move", controller.canStepBack, controller::stepBack, Modifier.width(44.dp).fillMaxHeight(), bias = -0.6f)
+            StepArrow(AppIcons.Previous, "Previous Move", controller.canStepBack, controller::stepBack, Modifier.width(44.dp).fillMaxHeight(), bias = -0.6f)
             MoveRow(moves, classes, shownPlies, controller::view, Modifier.weight(1f).fillMaxHeight())
-            StepArrow(AppIcons.Next, "Next move", controller.canStepForward, controller::stepForward, Modifier.width(44.dp).fillMaxHeight(), bias = 0.6f)
+            StepArrow(AppIcons.Next, "Next Move", controller.canStepForward, controller::stepForward, Modifier.width(44.dp).fillMaxHeight(), bias = 0.6f)
         }
         if (!tight) EngineToggle(engineShown, onToggleEngine, contentPadding = PaddingValues(top = 6.dp, bottom = 4.dp, end = 24.dp))
         if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())

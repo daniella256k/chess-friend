@@ -83,6 +83,7 @@ fun App(
 ) {
     var settingsOpen by remember { mutableStateOf(false) }
     var pasteOpen by remember { mutableStateOf(false) }
+    val coaches = remember(controller) { CoachManager(controller) }
     // Engine lines start hidden so the top move isn't always in view; one toggle for both layouts.
     var engineShown by remember { mutableStateOf(false) }
     val toggleEngine = { engineShown = !engineShown }
@@ -108,15 +109,17 @@ fun App(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (usePhoneLayout(maxWidth, maxHeight)) {
                     // Phones: settings and promotion stay inside the app instead of opening windows.
-                    PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true }, coachOpenAtStart = phoneCoachOpen)
-                    if (settingsOpen) SettingsPage(controller, onClose = { settingsOpen = false })
+                    PhoneApp(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true }, onManageCoaches = coaches::open, coachOpenAtStart = phoneCoachOpen)
+                    if (settingsOpen) SettingsPage(controller, onClose = { settingsOpen = false }, onManageCoaches = coaches::open)
                     PlatformBackHandler(enabled = settingsOpen) { settingsOpen = false }
+                    if (coaches.isOpen) CoachManagerPage(controller, coaches)
                     if (pasteOpen) PastePgnOverlay(controller, onClose = { pasteOpen = false })
                     controller.pendingPromotion?.let { PromotionOverlay(controller.board.sideToMove, controller::choosePromotion) }
                 } else {
-                    WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true })
+                    WideLayout(controller, engineShown, toggleEngine, onOpenSettings = { settingsOpen = true }, onPastePgn = { pasteOpen = true }, onManageCoaches = coaches::open)
                     if (pasteOpen) PastePgnDialog(controller, onClose = { pasteOpen = false })
-                    if (settingsOpen) SettingsWindow(controller, onClose = { settingsOpen = false })
+                    if (settingsOpen) SettingsWindow(controller, coaches, onClose = { settingsOpen = false })
+                    else if (coaches.isOpen) CoachManagerWindow(controller, coaches)
                     controller.pendingPromotion?.let { PromotionDialog(controller.board.sideToMove, controller::choosePromotion) }
                 }
             }
@@ -126,7 +129,7 @@ fun App(
 
 /** Desktop and tablets: board, moves (when there's room) and coach side by side. */
 @Composable
-private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEngine: () -> Unit, onOpenSettings: () -> Unit, onPastePgn: () -> Unit) {
+private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEngine: () -> Unit, onOpenSettings: () -> Unit, onPastePgn: () -> Unit, onManageCoaches: () -> Unit) {
     // Widths are worked out here, not left to weights, so nothing gets squeezed off screen:
     // the coach keeps a usable width, the moves column drops out first, the board takes the rest.
     BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
@@ -138,7 +141,7 @@ private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEn
             // A press here ends typing in the coach's question field, so the arrow keys step through the moves again.
             BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight().clearFocusOnPress())
             if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight().clearFocusOnPress())
-            CoachPanel(controller, onOpenSettings = onOpenSettings, modifier = Modifier.width(coachWidth).fillMaxHeight())
+            CoachPanel(controller, onOpenSettings = onOpenSettings, onManageCoaches = onManageCoaches, modifier = Modifier.width(coachWidth).fillMaxHeight())
         }
     }
 }
@@ -245,7 +248,7 @@ internal fun RestartEngineButton(controller: AppController, modifier: Modifier =
             .clickable(role = Role.Button, onClick = controller::restartEngine).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Restart engine", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        Text("Restart Engine", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
     }
 }
 

@@ -5,6 +5,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import dev.chessfriend.app.ui.App
+import dev.chessfriend.app.ui.CoachManager
+import dev.chessfriend.app.ui.CoachManagerPage
 import dev.chessfriend.app.ui.SettingsContent
 import dev.chessfriend.app.ui.SettingsPage
 import dev.chessfriend.app.ui.ChessFriendTheme
@@ -79,6 +81,11 @@ fun main(args: Array<String>) {
     shot("phone-coach", 412, 915) { App(controller, phoneCoachOpen = true) }
     shot("phone-settings", 412, 915) { ChessFriendTheme { SettingsPage(controller, onClose = {}) } }
     shot("phone-about", 412, 915) { ChessFriendTheme { SettingsPage(controller, onClose = {}, initialTab = 4) } }
+    val coaches = CoachManager(controller).apply { open() }
+    shot("phone-coaches", 412, 915) { ChessFriendTheme { CoachManagerPage(controller, coaches) } }
+    // With the keyboard up, as that's the room the editor really gets.
+    coaches.edit(controller.coaches.first { it.builtIn })
+    shot("phone-coach-editor", 412, 560) { ChessFriendTheme { CoachManagerPage(controller, coaches) } }
     shot("phone-small", 360, 740) { App(controller) }
     shot("phone-landscape", 915, 412) { App(controller) }
     shot("tablet", 800, 1280) { App(controller) }

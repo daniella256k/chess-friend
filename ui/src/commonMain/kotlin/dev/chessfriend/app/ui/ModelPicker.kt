@@ -120,7 +120,7 @@ internal fun ModelPicker(
             textStyle = FieldStyle,
             trailingIcon = {
                 RowButton(
-                    if (open) "Hide list \u25B4" else "Browse models \u25BE", { if (open) open = false else show(null) },
+                    if (open) "Hide List \u25B4" else "Browse Models \u25BE", { if (open) open = false else show(null) },
                     Modifier.padding(end = 4.dp), style = RowButtonStyle.Text,
                 )
             },
