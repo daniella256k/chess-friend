@@ -46,6 +46,7 @@ data class SavedEntry(
     val timing: String? = null,
     val coversPlies: Int? = null,
     val retryable: Boolean = false,
+    val review: GameReview? = null,
 )
 
 @Serializable
@@ -67,7 +68,7 @@ object SessionStore {
                 entries = entries.map {
                     SavedEntry(
                         it.id, it.kind, it.title, it.text, it.reasoning, it.streaming, it.error, it.notices,
-                        it.classification, it.prompt, it.usage, it.timing, it.coversPlies, it.retryable,
+                        it.classification, it.prompt, it.usage, it.timing, it.coversPlies, it.retryable, it.review,
                     )
                 },
                 history = history.map { (tag, m) -> SavedMessage(tag, m.role, m.content) },
@@ -99,6 +100,7 @@ object SessionStore {
             classification = it.classification, prompt = it.prompt, usage = it.usage, timing = it.timing,
             coversPlies = it.coversPlies,
             retryable = it.retryable || it.streaming,
+            review = it.review,
         )
     }
 

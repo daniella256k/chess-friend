@@ -1,5 +1,7 @@
 package dev.chessfriend.coach
 
+import dev.chessfriend.analysis.KeyMoment
+import dev.chessfriend.analysis.MomentKind
 import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.analysis.MoveInsight
 import dev.chessfriend.analysis.PositionInsight
@@ -52,6 +54,19 @@ data class BriefInput(
      * FEN alone, it can see the move history (threefold repetition).
      */
     val gameStatus: GameStatus? = null,
+)
+
+/** What a whole-game review is about. */
+data class GameBriefInput(
+    /** Null when the student moved both sides. */
+    val student: Color?,
+    /** One per move, from the start of the game. */
+    val insights: List<MoveInsight>,
+    val moments: List<KeyMoment>,
+    val status: GameStatus,
+    /** Completes "The opponent is ...". */
+    val opponent: String? = null,
+    val opening: OpeningMatch? = null,
 )
 
 /**
@@ -130,6 +145,64 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
             }
         }
     }.trimEnd()
+
+    /** The whole game: every move in a line, then full detail and a board for each key moment. */
+    fun buildGame(input: GameBriefInput): String = buildString {
+        val s = settings
+        val moves = input.insights.map { it.move }
+        val hasEvals = input.insights.any { it.before.eval != null }
+        fun who(mi: MoveInsight) = if (input.student == null || mi.move.color == input.student) "the student" else "the opponent"
+        appendLine("## Game")
+        appendLine(input.student?.let { "The student plays ${it.displayName}." } ?: "The student moved both sides.")
+        appendLine("Moves: ${movetext(moves, 0)}")
+        input.opening?.let { appendLine(opening(it, moves)) }
+        input.opponent?.let { appendLine("The opponent is $it.") }
+        if (input.status.isOver) appendLine("Result: ${input.status.describe()}.")
+        else appendLine("The game is still in progress, so anything about the current position is withheld on purpose: the student should find their own move.")
+        appendLine()
+
+        if (hasEvals) {
+            val pov = input.student ?: Color.WHITE
+            appendLine("## Every move")
+            appendLine("Verdict, then ${pov.displayName}'s win chance after the move.")
+            input.insights.forEachIndexed { i, mi ->
+                // A verdict on the opponent's latest move would hint at the student's next one.
+                val withheld = !input.status.isOver && i == input.insights.lastIndex && mi.move.color != input.student
+                val chance = if (mi.move.color == pov) mi.winAfter else 100 - mi.winAfter
+                appendLine(if (withheld) "- ${mi.move.numberedSan}" else "- ${mi.move.numberedSan}: ${mi.classification.label}, ${pct(chance)}")
+            }
+        } else {
+            appendLine("No engine evaluation available: don't guess who was better.")
+        }
+
+        input.moments.forEachIndexed { i, moment ->
+            val mi = moment.insight
+            appendLine()
+            moveSection("Key moment ${i + 1}", mi, who(mi), s.includeEngineLines, title = mi.move.numberedSan)
+            appendLine("- Why it was picked: ${reason(moment)}")
+            val next = input.insights.drop(mi.move.ply + 1).take(MAX_CONTINUATION).map { it.move }
+            if (next.isNotEmpty()) appendLine("- The game went on: ${movetext(next, 0)}")
+            if (s.includeFen) appendLine("- FEN before the move: `${mi.move.fenBefore}`")
+            if (s.includeBoards) {
+                appendLine("Board before the move (White at the bottom):")
+                appendLine("```")
+                appendLine(Position(mi.move.fenBefore).ascii())
+                appendLine("```")
+            }
+        }
+    }.trimEnd()
+
+    private fun reason(moment: KeyMoment): String {
+        val mi = moment.insight
+        return when (moment.kind) {
+            MomentKind.MISTAKE -> "the student's ${mi.classification.label}."
+            MomentKind.MISSED_CHANCE -> "the opponent had just slipped, and this move let them off."
+            MomentKind.TURNING_POINT -> "a small step, but one of the larger drops in the student's chances."
+            MomentKind.OPPONENT_SLIP -> "the opponent's ${mi.classification.label}, a chance the student got."
+            MomentKind.ONLY_MOVE -> "the only good move here. The second best was ${mi.before.lines.getOrNull(1)?.let { "${it.san.firstOrNull()} [${it.eval.display()}]" }}."
+            MomentKind.FINISH -> "${moment.label}: the forced finish starts here."
+        }
+    }
 
     /**
      * The moves since the last review: one line each, then full detail for
@@ -256,6 +329,8 @@ class BriefBuilder(var settings: BriefSettings = BriefSettings()) {
         const val MAX_BATCH_LIST = 16
         /** Student mistakes given full detail in one batch (the worst first). */
         const val MAX_BATCH_DETAIL = 3
+        /** Moves shown after a key moment, so the coach sees what it led to. */
+        const val MAX_CONTINUATION = 4
         /** Tags every line built from Threat data: a heuristic, not engine-verified. */
         const val STATIC_CHECK = "(quick static check, can miss pins)"
     }

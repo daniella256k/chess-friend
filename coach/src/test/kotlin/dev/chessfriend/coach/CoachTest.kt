@@ -36,6 +36,7 @@ class CoachTest {
         positionReview = "Look.\n<brief>\n{{brief}}\n</brief>",
         question = "{{question}}\n<brief>\n{{brief}}\n</brief>",
         batchReview = "Live: {{moves}} as {{player}}.\n<brief>\n{{brief}}\n</brief>",
+        gameReview = "Game {{span}}.\n{{outline}}\n<brief>\n{{brief}}\n</brief>",
     )
 
     @Test
@@ -217,5 +218,46 @@ class CoachTest {
         val session = CoachSession(EchoProvider(reply = ""), prompts, CoachSettings(model = "m"))
         session.question("facts", "Why?", "White").toList()
         assertTrue(session.messages.isEmpty())
+    }
+
+    @Test
+    fun `a game review is split by its headings`() {
+        val moments = listOf("6... Nf6", "16. Qb8+")
+        assertEquals("## The Story\n## 6... Nf6\n## 16. Qb8+\n## Takeaways", ReviewText.outline(moments))
+        val chapters = ReviewText.parse(
+            "## The Story\nA sharp loss.\n\n### **6…Nf6?!**\nBlocks the mate.\n## An aside\nMore.\n## 16. Qb8+\nThe end.\n## Takeaways\n1. Castle.",
+            moments,
+        )
+        assertEquals("A sharp loss.", chapters.story)
+        assertEquals(listOf("Blocks the mate.\n**An aside**\nMore.", "The end."), chapters.moments)
+        assertEquals("1. Castle.", chapters.takeaways)
+        // 1. e4 is not 11. e4; and a reply without headings is all story.
+        assertEquals(listOf("", "Late."), ReviewText.parse("## 11. e4\nLate.", listOf("1. e4", "11. e4")).moments)
+        assertEquals("Just text.", ReviewText.parse("Just text.", moments).story)
+    }
+
+    @Test
+    fun `the game brief covers every move but keeps quiet about the current position`() = runTest {
+        val game = Game()
+        listOf("f2f3", "e7e5", "g2g4", "d8h4").forEach { game.play(it) }
+        val insights = game.moves.map { Analyzer(null).move(it) }
+        val moments = dev.chessfriend.analysis.KeyMoments.pick(insights, Color.WHITE, isOver = true)
+        val over = BriefBuilder().buildGame(GameBriefInput(Color.WHITE, insights, moments, game.status, "Stockfish"))
+        assertContains(over, "Result: checkmate, Black wins.")
+        assertContains(over, "## Key moment 1: 2... Qh4#")
+        assertContains(over, "2... Qh4# by the opponent")
+        val going = BriefBuilder().buildGame(GameBriefInput(Color.WHITE, insights.take(2), emptyList(), dev.chessfriend.core.GameStatus.Ongoing))
+        assertContains(going, "still in progress")
+    }
+
+    @Test
+    fun `a game review is sent without the chat but remembered`() = runTest {
+        val provider = EchoProvider()
+        val session = CoachSession(provider, prompts, CoachSettings(model = "m"))
+        session.question("b", "Hi?", "White").toList()
+        session.reviewGame("FACTS", "the whole game", "## The Story", "White", tag = 7).toList()
+        assertEquals(2, provider.requests.last().messages.size)
+        assertContains(provider.requests.last().messages.last().content, "Game the whole game.")
+        assertEquals(4, session.messages.size)
     }
 }

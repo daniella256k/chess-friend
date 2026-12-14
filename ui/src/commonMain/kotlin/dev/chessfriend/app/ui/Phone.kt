@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -131,6 +132,10 @@ fun PhoneApp(
         }
         if (optionsOpen) GameOptions(controller, onClose = { optionsOpen = false })
     }
+    // A review plays on the big board: opened from the coach sheet, it puts the sheet away.
+    val reviewing = controller.openReview != null
+    LaunchedEffect(reviewing) { if (reviewing) progress.animateTo(0f, SheetSpring) }
+    PlatformBackHandler(enabled = reviewing) { controller.closeReview() }
     // Back closes what's open, most recent first, before it leaves the app.
     PlatformBackHandler(enabled = progress.targetValue > 0f) { scope.launch { progress.animateTo(0f, SheetSpring) } }
     PlatformBackHandler(enabled = optionsOpen) { optionsOpen = false }
@@ -148,18 +153,20 @@ private fun PlayScreen(
     onPastePgn: () -> Unit,
 ) {
     val onOpenCoach = sheet::open
+    val reviewing = controller.openReview != null
     val board = controller.shown
     val settings = controller.settings
     val topColor = if (controller.flipped) Color.WHITE else Color.BLACK
     // No eval to show without an engine; the bar would sit at 50/50.
-    val showEval = settings.board.showEvalBar && controller.engineStatus is EngineStatus.Ready
+    val showEval = settings.board.showEvalBar && controller.engineStatus is EngineStatus.Ready && !reviewing
     Column(Modifier.fillMaxSize()) {
-        TopBar(controller, onOpenOptions, onOpenSettings)
+        if (reviewing) ReviewTopBar(controller) else TopBar(controller, onOpenOptions, onOpenSettings)
         // The board gets what's left after the bars, the move strip and a usable coach card.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val rim = 24.dp
-            val moveStrip = 52.dp
-            val coachCard = 109.dp
+            // A review has nothing below its card, but the card comes with a graph and the replay controls.
+            val moveStrip = if (reviewing) 122.dp else 52.dp
+            val coachCard = if (reviewing) 120.dp else 109.dp
             val besideBoard = (if (showEval) 20.dp else 0.dp) + rim * 2 + moveStrip
             val boardSide = minOf(maxWidth - 12.dp, maxHeight - besideBoard - coachCard).coerceAtLeast(160.dp)
             Column(Modifier.fillMaxSize()) {
@@ -173,12 +180,17 @@ private fun PlayScreen(
                         Spacer(Modifier.size(boardSide).onGloballyPositioned { slots.play = it.boundsInRoot() })
                     }
                 }
+                if (reviewing) {
+                    PhoneReview(controller, Modifier.weight(1f).fillMaxWidth())
+                    return@Column
+                }
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
                     MoveStrip(controller, engineShown, onToggleEngine, tight = true)
                 }
                 CoachPeek(controller, sheet, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp))
             }
         }
+        if (reviewing) return@Column
         Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
             QuestionInput(onSend = { controller.ask(it); onOpenCoach() })
         }
@@ -274,6 +286,14 @@ private fun CoachPeek(controller: AppController, sheet: CoachSheet, modifier: Mo
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Handle()
+        if (controller.offersReview && latest?.streaming != true) {
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Want to go through the game together?", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                ReviewGameButton(controller)
+            }
+            return@Column
+        }
         if (latest == null) {
             // Nothing said yet: the invitation sits in the middle of the card.
             Column(
@@ -306,7 +326,7 @@ private fun CoachPeek(controller: AppController, sheet: CoachSheet, modifier: Mo
         }
         Spacer(Modifier.height(4.dp))
         val body = latest.error
-            ?: latest.text.ifEmpty { if (latest.streaming) (latest.status ?: "Thinking") + "…" else "" }
+            ?: chatText(latest).ifEmpty { if (latest.streaming) (latest.status ?: "Thinking") + "…" else "" }
         Text(
             plainPreview(body), Modifier.weight(1f, fill = false),
             fontSize = 14.sp, lineHeight = 20.sp, overflow = TextOverflow.Ellipsis,
@@ -321,7 +341,7 @@ private fun CoachPeek(controller: AppController, sheet: CoachSheet, modifier: Mo
 }
 
 /** Markdown as one plain paragraph, for a preview. */
-private fun plainPreview(markdown: String): String =
+internal fun plainPreview(markdown: String): String =
     markdown.lineSequence()
         .map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("**", "").replace("__", "").replace("`", "") }
         .filter { it.isNotEmpty() }
@@ -409,6 +429,7 @@ private fun MorphingBoard(controller: AppController, sheet: CoachSheet, slots: B
             showLegalMoves = atRest && settings.board.showLegalMoves,
             onMove = controller::onUserMove,
             modifier = Modifier.fillMaxSize(),
+            arrows = if (atRest) controller.boardArrows else emptyList(),
         )
     }
 }
@@ -514,8 +535,7 @@ private fun MoreItem(controller: AppController, onOpenCoach: () -> Unit, onPaste
                 scope.launch { clipboard.setClipEntry(plainTextClip(controller.pgn())) }
             }
             Item(AppIcons.Paste, "Paste PGN", onClick = onPastePgn)
-            Item(AppIcons.Review, "Review", enabled = controller.canReview && !controller.coachBusy) { controller.reviewLastMove(); onOpenCoach() }
-            Item(AppIcons.Assess, "Assess Position", enabled = !controller.coachBusy) { controller.reviewPosition(); onOpenCoach() }
+            ReviewMenuItems(controller, onPick = { menu = false }, onAsked = onOpenCoach)
             Item(AppIcons.Clear, "Clear Chat", enabled = controller.coachEntries.isNotEmpty()) { clearing = true }
         }
         ClearChatPrompt(controller, clearing, onDone = { clearing = false })

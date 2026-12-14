@@ -123,6 +123,7 @@ class Analyzer(
                         san = position.sanLine(line.pv.take(MAX_LINE_PLIES)),
                         eval = Eval.fromEngine(line.score, side),
                         depth = line.depth,
+                        moves = line.pv.take(MAX_LINE_PLIES),
                     )
                 }
                 eval = lines.firstOrNull()?.eval

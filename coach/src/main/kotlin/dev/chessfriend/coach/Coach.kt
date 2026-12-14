@@ -32,6 +32,8 @@ data class CoachPrompts(
     val question: String,
     /** User message for the automatic live review of the moves since the last one. Placeholders: {{brief}}, {{moves}}, {{player}}. */
     val batchReview: String,
+    /** User message for a review of the whole game. Placeholders: {{brief}}, {{span}}, {{outline}}, {{player}}. */
+    val gameReview: String,
 )
 
 data class CoachSettings(
@@ -89,9 +91,18 @@ class CoachSession(
     fun question(brief: String, question: String, player: String): Flow<LlmEvent> =
         ask(PromptTemplate.render(prompts.question, mapOf("brief" to brief, "question" to question, "player" to player)))
 
+    /**
+     * Reviews the game up to [span] under the headings of [outline] (see [ReviewText]).
+     * It's sent without the conversation so far: the brief covers the whole game already.
+     */
+    fun reviewGame(brief: String, span: String, outline: String, player: String, tag: Long? = null): Flow<LlmEvent> {
+        val vars = mapOf("brief" to brief, "span" to span, "outline" to outline, "player" to player)
+        return ask(PromptTemplate.render(prompts.gameReview, vars), tag, withHistory = false)
+    }
+
     /** Builds the request that [ask] would send, for inspection ("show prompt" in the UI, tests). */
-    fun requestFor(userMessage: String): ChatRequest {
-        val trimmed = messages.takeLast(settings.historyMessages.coerceAtLeast(0))
+    fun requestFor(userMessage: String, withHistory: Boolean = true): ChatRequest {
+        val trimmed = messages.takeLast(if (withHistory) settings.historyMessages.coerceAtLeast(0) else 0)
             // never start on an assistant message
             .dropWhile { it.role == Role.ASSISTANT }
         return ChatRequest(
@@ -107,8 +118,8 @@ class CoachSession(
      * (an interrupted review's moves are covered by the next one instead).
      * Nor does an empty one: some providers reject requests with empty messages.
      */
-    private fun ask(userMessage: String, tag: Long? = null): Flow<LlmEvent> {
-        val request = requestFor(userMessage)
+    private fun ask(userMessage: String, tag: Long? = null, withHistory: Boolean = true): Flow<LlmEvent> {
+        val request = requestFor(userMessage, withHistory)
         val reply = StringBuilder()
         return provider.stream(request)
             .onEach { if (it is LlmEvent.Text) reply.append(it.delta) }

@@ -38,6 +38,18 @@ Evaluations, move marks and engine lines always come from Stockfish, whoever you
 
 The arrows by the move list step back and forward without undoing anything, and so do the ← and → keys on desktop. Click or tap a move to jump straight to it. **Paste PGN** loads any game to replay, and **Copy PGN** copies yours with the opponent, its Elo and the date. While you look back, the coach's reviews and answers are about the position on screen.
 
+### 🎬 Review the whole game
+
+After a game, or at any point in one, pick **Review Game** from the ⋯ menu in the chat box (or under **More** on a phone). Stockfish finds the moments that decided it, and the coach tells its story around them:
+
+- **The story**, then a chapter for each key moment, then what to take away.
+- **The board follows along.** Press **Play** to watch the game again; it stops at each moment, with arrows for the move played and the better one.
+- **Show** plays the better line on the board, so you can see where it leads.
+- **The graph** shows your win chance through the game. Tap or drag on it to go anywhere.
+- **Ask** about any moment while you're there.
+
+The review is kept in the chat, so you can open it again later. Without a model set up, you still get the moments, the graph and the replay.
+
 ### 🔍 No guessing at the board
 
 The LLM never has to read the board on its own. Each request carries a **brief** worked out by the engine and the rules library:
@@ -106,12 +118,12 @@ Override it with the `CHESS_FRIEND_HOME` environment variable or `-Dchessfriend.
 | `settings.json` | Every tunable, with defaults for everything. Safe to edit by hand: unknown fields are ignored, missing ones take defaults, and out-of-range numbers are clamped. A corrupt file is copied aside, never lost. |
 | `api-keys.json` | API keys, encrypted with Windows DPAPI (`settings.json` keeps them blank). On macOS and Linux there is no such file: keys are saved **unencrypted** in `settings.json`, readable only by your user account. A key file that can't be decrypted is left alone until you enter a new key, then kept as a copy. To read a key from the environment, enter it as `${env:OPENROUTER_API_KEY}`. |
 | `prompts/system/*.md` | Coach personas. Pick one in the coach header; write, edit, copy and delete them in the app under **Manage Coaches** (same menu), or add a file here. Ships with `coach` (for improving club players), `annotator` (short, annotation-style notes) and `beginner` (for newer players). |
-| `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `question`. |
+| `prompts/*.md` | Message templates: `move-review`, `move-and-reply-review`, `batch-review`, `position-review`, `game-review`, `question`. |
 | `engines/` | Drop a Stockfish binary here. |
 
 ### ✏️ Prompt templates
 
-- **Placeholders:** `{{brief}}`, `{{player}}`, `{{move}}`, `{{reply}}`, `{{moves}}`, `{{question}}`.
+- **Placeholders:** `{{brief}}`, `{{player}}`, `{{move}}`, `{{reply}}`, `{{moves}}`, `{{question}}`. `game-review` also has `{{span}}` (what it covers) and `{{outline}}` (the headings the app splits the reply by, so keep it in).
 - Text inside `<brief>...</brief>` is dropped from the chat history on later turns, so old positions don't pile up.
 - Default prompt files you haven't edited are updated when the app updates; ones you've edited are left alone. **Delete one to get the default back**, or use Reset under Manage Coaches for a built-in coach.
 

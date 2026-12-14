@@ -95,20 +95,43 @@ fun CoachPanel(
 
         val entries = controller.coachEntries
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (entries.isEmpty()) EmptyCoach(controller) else ChatList(entries, onRetry = controller::retry.takeIf { !controller.coachBusy })
+            if (entries.isEmpty() && !controller.offersReview) EmptyCoach(controller)
+            else ChatList(controller, onRetry = controller::retry.takeIf { !controller.coachBusy })
         }
         Spacer(Modifier.height(8.dp))
-        QuestionInput(onSend = controller::ask, onStop = controller::stopCoach.takeIf { controller.coachBusy }) {
-            RowButton(
-                "Review Last Move", controller::reviewLastMove, enabled = controller.canReview && !controller.coachBusy,
-                leading = { Icon(AppIcons.Review, null, Modifier.size(16.dp)) },
-            )
-            RowButton(
-                "Assess Position", controller::reviewPosition, enabled = !controller.coachBusy,
-                leading = { Icon(AppIcons.Assess, null, Modifier.size(16.dp)) },
-            )
-        }
+        QuestionInput(onSend = controller::ask, onStop = controller::stopCoach.takeIf { controller.coachBusy }, menu = { CoachMenu(controller) })
     }
+}
+
+/** What the coach can be asked for at a click, behind the dots in the chat box. */
+@Composable
+private fun CoachMenu(controller: AppController) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        BarButton(AppIcons.More, "Reviews", { open = true }, iconSize = 20.dp)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) { ReviewMenuItems(controller, onPick = { open = false }) }
+    }
+}
+
+/** The coach's ready-made requests, for the chat box's menu and the phone's More menu. */
+@Composable
+internal fun ReviewMenuItems(
+    controller: AppController,
+    /** Runs before each, to close the menu they're in. */
+    onPick: () -> Unit,
+    /** Runs after the ones answered in the chat. */
+    onAsked: () -> Unit = {},
+) {
+    @Composable
+    fun Item(icon: ImageVector, text: String, enabled: Boolean, onClick: () -> Unit) = DropdownMenuItem(
+        text = { Text(text) }, enabled = enabled, onClick = { onPick(); onClick() },
+        leadingIcon = { Icon(icon, null, Modifier.size(19.dp)) },
+    )
+    val free = !controller.coachBusy
+    // A review already written, or on its way, only needs opening.
+    Item(AppIcons.ReviewGame, "Review Game", controller.canReviewGame && (free || controller.currentReview != null), controller::reviewGame)
+    Item(AppIcons.Review, "Review Last Move", controller.canReview && free) { controller.reviewLastMove(); onAsked() }
+    Item(AppIcons.Assess, "Assess Position", free) { controller.reviewPosition(); onAsked() }
 }
 
 /**
@@ -120,7 +143,8 @@ fun CoachPanel(
  * older cards collapse to one line and open on click.
  */
 @Composable
-private fun ChatList(entries: List<CoachEntry>, onRetry: ((Long) -> Unit)?) {
+private fun ChatList(controller: AppController, onRetry: ((Long) -> Unit)?) {
+    val entries = controller.coachEntries
     val scroll = rememberScrollState()
     var follow by remember { mutableStateOf(true) }
     val opened = remember { mutableStateMapOf<Long, Boolean>() }
@@ -160,10 +184,12 @@ private fun ChatList(entries: List<CoachEntry>, onRetry: ((Long) -> Unit)?) {
                     val open = opened[entry.id] ?: (index >= latestStart || entry.streaming)
                     // Only the newest reply can be retried: older ones were about an earlier moment of the game.
                     val retry = onRetry?.takeIf { index == entries.lastIndex && entry.retryable }?.let { r -> { r(entry.id) } }
-                    if (open) EntryCard(entry, onCollapse = if (index < latestStart) ({ opened[entry.id] = false }) else null, onRetry = retry)
+                    val openReview = { controller.openReview(entry.id) }.takeIf { entry.kind == EntryKind.GAME_REVIEW }
+                    if (open) EntryCard(entry, onCollapse = if (index < latestStart) ({ opened[entry.id] = false }) else null, onRetry = retry, onOpenReview = openReview)
                     else CollapsedCard(entry) { opened[entry.id] = true }
                 }
             }
+            if (controller.offersReview) GameOverCard(controller)
         }
         VerticalScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         if (!follow) {
@@ -319,7 +345,7 @@ private fun EmptyCoach(controller: AppController) {
         Text("Make a move and I'll talk you through it.", fontSize = 16.sp)
         Spacer(Modifier.height(8.dp))
         Text(
-            if (controller.settings.coach.autoReview) "Each of your moves gets reviewed automatically." else "Auto-review is off: use the buttons below.",
+            if (controller.settings.coach.autoReview) "Each of your moves gets reviewed automatically." else "Auto-review is off: use the menu in the box below.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
         )
         controller.configProblem()?.let {
@@ -334,6 +360,9 @@ private val cardShape = RoundedCornerShape(10.dp)
 @Composable
 private fun cardColor(entry: CoachEntry) =
     if (entry.kind == EntryKind.QUESTION) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer
+
+/** What the chat shows of an entry: of a game review only the story, as the rest belongs with the board. */
+internal fun chatText(entry: CoachEntry): String = if (entry.kind == EntryKind.GAME_REVIEW) reviewText(entry)?.story.orEmpty() else entry.text
 
 /** A one-line stand-in for an older message: title, verdict and the start of the text. */
 @Composable
@@ -356,7 +385,7 @@ private fun CollapsedCard(entry: CoachEntry, onOpen: () -> Unit) = BoxWithConstr
         )
         entry.classification?.let { Spacer(Modifier.width(6.dp)); ClassChip(it) }
         Spacer(Modifier.width(8.dp))
-        val preview = entry.error ?: entry.text.lineSequence().map { it.trim().trim('*', '#', '-', ' ') }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val preview = entry.error ?: chatText(entry).lineSequence().map { it.trim().trim('*', '#', '-', ' ') }.firstOrNull { it.isNotEmpty() }.orEmpty()
         Text(
             preview, Modifier.weight(1f),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -377,7 +406,8 @@ internal fun ClassChip(c: dev.chessfriend.analysis.MoveClass) {
 }
 
 @Composable
-private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (() -> Unit)? = null) {
+internal fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (() -> Unit)? = null, onOpenReview: (() -> Unit)? = null) {
+    val text = chatText(entry)
     val isUser = entry.kind == EntryKind.QUESTION
     Column(
         Modifier.fillMaxWidth()
@@ -410,9 +440,9 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (()
         if (entry.reasoning.isNotEmpty()) Collapsible("Thinking", entry.reasoning, startOpen = false, mono = false)
 
         if (isUser) {
-            SelectionContainer { Text(entry.text) }
-        } else if (entry.text.isNotEmpty()) {
-            SelectionContainer { Markdown(content = entry.text) }
+            SelectionContainer { Text(text) }
+        } else if (text.isNotEmpty()) {
+            SelectionContainer { Markdown(content = text) }
         } else if (entry.streaming && entry.error == null) {
             // Styled apart from the grey "Show …" toggles above so the live status stands out.
             Text(
@@ -425,6 +455,10 @@ private fun EntryCard(entry: CoachEntry, onCollapse: (() -> Unit)?, onRetry: (()
 
         entry.notices.forEach { Text(it, fontSize = 12.sp, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         entry.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+        onOpenReview?.let {
+            Spacer(Modifier.height(8.dp))
+            RowButton("Open Review", it, style = RowButtonStyle.Tonal, leading = { Icon(AppIcons.ReviewGame, null, Modifier.size(16.dp)) })
+        }
         onRetry?.let {
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = it, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) { Text("Retry", fontSize = 13.sp) }
@@ -453,16 +487,14 @@ private fun Collapsible(label: String, body: String, startOpen: Boolean, mono: B
     }
 }
 
-/**
- * The box to write to the coach in. [tools], its ready-made questions, go on a
- * line below the text, with the send button; without them it all fits on one line.
- */
+/** The box to write to the coach in: a [menu] of ready-made requests, if any, the text and the send button. */
 @Composable
 internal fun QuestionInput(
     onSend: (String) -> Unit,
     /** Set while the coach is answering: the send button then stops it. */
     onStop: (() -> Unit)? = null,
-    tools: (@Composable () -> Unit)? = null,
+    menu: (@Composable () -> Unit)? = null,
+    hint: String = "Ask the coach anything",
 ) {
     var text by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
@@ -479,6 +511,7 @@ internal fun QuestionInput(
             .padding(6.dp),
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
+            menu?.let { Box(Modifier.padding(bottom = 3.dp)) { it() } }
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
@@ -491,17 +524,12 @@ internal fun QuestionInput(
                     },
                 decorationBox = { field ->
                     Box(Modifier.padding(horizontal = 8.dp, vertical = 9.dp)) {
-                        if (text.isEmpty()) Text("Ask the coach anything", color = scheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1)
+                        if (text.isEmpty()) Text(hint, color = scheme.onSurfaceVariant, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         field()
                     }
                 },
             )
-            if (tools == null) Box(Modifier.padding(start = 6.dp, bottom = 3.dp)) { button() }
-        }
-        if (tools != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            ShrinkRow(Modifier.weight(1f), content = tools)
-            Spacer(Modifier.width(6.dp))
-            button()
+            Box(Modifier.padding(start = 6.dp, bottom = 3.dp)) { button() }
         }
     }
 }

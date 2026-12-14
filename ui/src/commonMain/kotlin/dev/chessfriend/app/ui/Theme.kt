@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.chessfriend.analysis.MoveClass
+import dev.chessfriend.app.BoardArrow
 
 object Palette {
     val lightSquare = Color(0xFFEDD6B0)
@@ -26,6 +27,13 @@ object Palette {
     val fishTile = Color(0xFF24404D)
     val maia = Color(0xFFC3A6F2)
     val maiaTile = Color(0xFF3A2F50)
+    /** A moment in a game review that no move class describes. */
+    val turningPoint = Color(0xFFE0B97A)
+
+    fun forArrow(kind: BoardArrow.Kind): Color = when (kind) {
+        BoardArrow.Kind.PLAYED -> Color(0xFFE58F2A)
+        BoardArrow.Kind.BETTER -> Color(0xFF4F9A34)
+    }
 
     fun forClass(c: MoveClass): Color = when (c) {
         MoveClass.BEST -> Color(0xFF7FB65A)

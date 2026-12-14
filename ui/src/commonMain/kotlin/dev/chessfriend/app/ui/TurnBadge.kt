@@ -45,6 +45,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.app.AppController
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.GameStatus
@@ -60,6 +61,10 @@ sealed interface TurnState {
     data class Drawn(val reason: String) : TurnState
     /** An earlier position is on screen: the one after [move], or the start when null. */
     data class LookingBack(val move: String?) : TurnState
+    /** In a game review: the position before one of its moments. */
+    data class BeforeMoment(val move: String) : TurnState
+    /** In a game review: a line that could have been played, up to [move]. */
+    data class BetterLine(val move: String) : TurnState
 }
 
 private val Gold = UiColor(0xFFE0B97A)
@@ -73,7 +78,8 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
         is TurnState.ToMove -> if (state.inCheck) CheckRed else Gold
         is TurnState.Thinking -> scheme.tertiary
         is TurnState.Checkmate -> Gold
-        is TurnState.Drawn, is TurnState.LookingBack -> scheme.secondary
+        is TurnState.Drawn, is TurnState.LookingBack, is TurnState.BeforeMoment -> scheme.secondary
+        is TurnState.BetterLine -> Palette.forClass(MoveClass.BEST)
     }
     val shape = TurnBadgeShape
     Box(
@@ -107,6 +113,8 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append(s.move) }
                     },
                 )
+                is TurnState.BeforeMoment -> BadgeText(labelled("Before ", s.move, accent))
+                is TurnState.BetterLine -> BadgeText(labelled("Better: ", s.move, accent))
                 is TurnState.Thinking -> {
                     val name = AnnotatedString(s.opponent, SpanStyle(fontWeight = FontWeight.Bold, color = accent))
                     val thinking = buildAnnotatedString {
@@ -139,6 +147,15 @@ fun TurnBadge(state: TurnState, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun labelled(label: String, move: String, accent: UiColor): AnnotatedString {
+    val plain = MaterialTheme.colorScheme.onSurface
+    return buildAnnotatedString {
+        withStyle(SpanStyle(color = plain)) { append(label) }
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = accent)) { append(move) }
     }
 }
 
@@ -208,6 +225,8 @@ private fun Sparkle(color: UiColor) {
 /** The badge for what's on screen: the game's state, or the move reached while looking back. */
 fun turnStateOf(controller: AppController): TurnState {
     val board = controller.board
+    if (controller.showingLine) controller.shown.lastMove?.let { return TurnState.BetterLine(it.numberedSan) }
+    controller.momentOnBoard?.let { return TurnState.BeforeMoment(it.title) }
     return if (controller.lookingBack) TurnState.LookingBack(controller.shown.lastMove?.numberedSan)
     else turnStateOf(board.status, board.sideToMove, controller.engineThinking, controller.settings.play.opponent.displayName, board.lastMove?.san)
 }

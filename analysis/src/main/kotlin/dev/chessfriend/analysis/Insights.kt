@@ -109,6 +109,8 @@ data class LineInsight(
     val san: List<String>,
     val eval: Eval,
     val depth: Int,
+    /** The moves behind [san], to play the line on a board. */
+    val moves: List<UciMove> = emptyList(),
 )
 
 /** Everything we know about a position before any LLM gets involved. */

@@ -70,6 +70,7 @@ class PromptLibrary(private val dir: File) {
             positionReview = read("position-review"),
             question = read("question"),
             batchReview = read("batch-review"),
+            gameReview = read("game-review"),
         )
     }
 
@@ -146,7 +147,7 @@ class PromptLibrary(private val dir: File) {
         val DEFAULT_SYSTEM = listOf("coach", "annotator", "beginner")
         /** Personas that used to ship. Unedited copies are removed on upgrade. */
         val RETIRED_SYSTEM = listOf("terse-gm", "socratic")
-        val TEMPLATES = listOf("move-review", "move-and-reply-review", "position-review", "question", "batch-review")
+        val TEMPLATES = listOf("move-review", "move-and-reply-review", "position-review", "question", "batch-review", "game-review")
         private const val MAX_NAME = 40
         private val RESERVED = Regex("CON|PRN|AUX|NUL|(COM|LPT)[1-9]", RegexOption.IGNORE_CASE)
         private val json = Json { prettyPrint = true }

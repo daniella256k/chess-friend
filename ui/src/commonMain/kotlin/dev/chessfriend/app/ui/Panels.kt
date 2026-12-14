@@ -263,7 +263,7 @@ private fun OpeningLine(match: OpeningMatch?, modifier: Modifier = Modifier, lin
 fun MoveStrip(controller: AppController, engineShown: Boolean, onToggleEngine: () -> Unit, tight: Boolean = false) {
     val moves = controller.board.moves
     val classes = controller.moveClasses
-    val shownPlies = controller.shown.moves.size
+    val shownPlies = controller.shownPlies
     Column(Modifier.fillMaxWidth()) {
         if (tight) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

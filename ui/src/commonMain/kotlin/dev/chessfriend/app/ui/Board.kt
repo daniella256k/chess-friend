@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chessfriend.app.BoardArrow
 import dev.chessfriend.core.Color
 import dev.chessfriend.core.Piece
 import dev.chessfriend.core.PieceType
@@ -75,6 +77,7 @@ fun ChessBoard(
     showLegalMoves: Boolean,
     onMove: (Square, Square) -> Unit,
     modifier: Modifier = Modifier,
+    arrows: List<BoardArrow> = emptyList(),
 ) {
     val pieces = rememberPieceSet()
     val position = remember(fen) { Position(fen) }
@@ -182,6 +185,10 @@ fun ChessBoard(
                     Modifier.offset { IntOffset(tl.x.roundToInt(), tl.y.roundToInt()) }.size(pieceDp),
                 )
             }
+            if (arrows.isNotEmpty()) Canvas(Modifier.size(boardDp)) {
+                val half = Offset(sq / 2, sq / 2)
+                for (arrow in arrows) drawArrow(topLeft(arrow.from) + half, topLeft(arrow.to) + half, sq, Palette.forArrow(arrow.kind))
+            }
             dragFrom?.let { s ->
                 val p = pieceMap[s] ?: return@let
                 Image(
@@ -191,6 +198,26 @@ fun ChessBoard(
             }
         }
     }
+}
+
+/** An arrow from the piece at [from] to the middle of the square at [to]. */
+private fun DrawScope.drawArrow(from: Offset, to: Offset, cell: Float, color: androidx.compose.ui.graphics.Color) {
+    val length = (to - from).getDistance()
+    if (length == 0f) return
+    val along = (to - from) / length
+    val across = Offset(-along.y, along.x)
+    fun at(distance: Float, side: Float) = from + along * distance + across * side
+    val shaft = cell * 0.085f
+    val head = cell * 0.25f
+    val start = cell * 0.3f
+    val neck = length - cell * 0.42f
+    val path = Path().apply {
+        listOf(at(start, shaft), at(neck, shaft), at(neck, head), at(length, 0f), at(neck, -head), at(neck, -shaft), at(start, -shaft))
+            .forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+        close()
+    }
+    drawPath(path, color.copy(alpha = 0.9f))
+    drawPath(path, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), style = Stroke(cell * 0.02f))
 }
 
 @Composable

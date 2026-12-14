@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.chessfriend.analysis.AnalysisSettings
 import dev.chessfriend.analysis.Analyzer
 import dev.chessfriend.analysis.ClassificationThresholds
+import dev.chessfriend.analysis.KeyMoments
 import dev.chessfriend.analysis.MoveClass
 import dev.chessfriend.analysis.MoveInsight
 import dev.chessfriend.analysis.PositionInsight
@@ -15,6 +16,8 @@ import dev.chessfriend.coach.BriefInput
 import dev.chessfriend.coach.BriefSettings
 import dev.chessfriend.coach.CoachSession
 import dev.chessfriend.coach.CoachSettings
+import dev.chessfriend.coach.GameBriefInput
+import dev.chessfriend.coach.ReviewText
 import dev.chessfriend.config.AppPaths
 import dev.chessfriend.config.AppSettings
 import dev.chessfriend.config.CoachFile
@@ -85,7 +88,7 @@ sealed interface EngineStatus {
     data class Failed(val message: String) : EngineStatus
 }
 
-enum class EntryKind { MOVE_REVIEW, POSITION_REVIEW, QUESTION, ANSWER, INFO }
+enum class EntryKind { MOVE_REVIEW, POSITION_REVIEW, QUESTION, ANSWER, GAME_REVIEW }
 
 data class CoachEntry(
     val id: Long,
@@ -108,6 +111,8 @@ data class CoachEntry(
     val coversPlies: Int? = null,
     /** The reply failed, was stopped or was cut off: the newest such entry offers Retry. */
     val retryable: Boolean = false,
+    /** For a game review: the moments and win chances that its text is about. Null until they're worked out. */
+    val review: GameReview? = null,
 )
 
 /**
@@ -152,6 +157,26 @@ class AppController(
     /** True while an earlier position is on screen. The game itself is untouched, and carries on meanwhile. */
     val lookingBack: Boolean
         get() = viewedPly != null
+    /** The moves to count as shown in the move list; a better line hangs off the move before it. */
+    val shownPlies: Int
+        get() = line?.start ?: shown.moves.size
+
+    /** The game review on screen instead of the chat, by its chat entry. */
+    private var openReviewId by mutableStateOf<Long?>(null)
+    val openReview: CoachEntry?
+        get() = openReviewId?.let { id -> coachEntries.firstOrNull { it.id == id } }
+    /** The part of the open review being read: 0 is the story, then the moments, then the takeaways. */
+    var reviewChapter by mutableStateOf(0)
+        private set
+    /** True while the review plays the moves by itself. */
+    var replaying by mutableStateOf(false)
+        private set
+    private var replayJob: Job? = null
+    /** The better line on the board, if one is being shown. */
+    private var line by mutableStateOf<LineView?>(null)
+    val showingLine: Boolean
+        get() = line != null
+
     /** The board always faces the player's colour, in free play too. */
     val flipped: Boolean
         get() = settings.play.playerColor == Color.BLACK
@@ -249,7 +274,7 @@ class AppController(
 
     /** True while the board takes the human's moves: not during the engine's turn, nor while looking back. The coach never locks it. */
     val humanToMove: Boolean
-        get() = !lookingBack && !board.status.isOver && !engineThinking &&
+        get() = !lookingBack && openReviewId == null && !board.status.isOver && !engineThinking &&
             (!settings.play.vsEngine || board.sideToMove == settings.play.playerColor || !opponentReady)
 
     fun onUserMove(from: Square, to: Square) {
@@ -273,18 +298,38 @@ class AppController(
      * changing the game. The last one is the game itself, ready to play on.
      */
     fun view(ply: Int) {
-        val target = ply.coerceIn(0, game.moves.size)
-        if (target == shown.moves.size) return
+        stopReplay()
+        showPly(ply)
+    }
+
+    /** Where stepping forward ends: an older review covers only the moves up to it. */
+    private val lastPly: Int get() = openReview?.review?.plies?.coerceAtMost(game.moves.size) ?: game.moves.size
+
+    private fun showPly(ply: Int) {
+        val target = ply.coerceIn(0, lastPly)
+        // While a review is open, stepping onto one of its moments opens that one.
+        openReview?.review?.moments?.indexOfFirst { it.ply == target }?.takeIf { it >= 0 }?.let { reviewChapter = it + 1 }
+        if (target == shown.moves.size && line == null) return
+        line = null
         pendingPromotion = null
         viewedPly = target.takeIf { it < game.moves.size }
         refreshShown()
     }
 
     val canStepBack: Boolean get() = shown.moves.isNotEmpty()
-    val canStepForward: Boolean get() = lookingBack
+    val canStepForward: Boolean get() = line?.let { it.step < it.moves.size } ?: (shown.moves.size < lastPly)
 
-    fun stepBack() = view(shown.moves.size - 1)
-    fun stepForward() = view(shown.moves.size + 1)
+    fun stepBack() {
+        val l = line ?: return view(shown.moves.size - 1)
+        stopReplay()
+        if (l.step > 1) showLine(l.copy(step = l.step - 1)) else showPly(l.start)
+    }
+
+    fun stepForward() {
+        val l = line ?: return view(shown.moves.size + 1)
+        stopReplay()
+        if (l.step < l.moves.size) showLine(l.copy(step = l.step + 1))
+    }
 
     /** Whether a new game would throw away moves the player made, or a chat. */
     val newGameLosesWork: Boolean get() = coachEntries.isNotEmpty() || board.moves.any { isStudentMove(it) }
@@ -308,6 +353,7 @@ class AppController(
 
     private fun replaceGame(new: Game) {
         stopCoach()
+        closeReview()
         cancelGameJobs()
         pendingReview?.cancel()
         pendingPromotion = null
@@ -330,7 +376,7 @@ class AppController(
     }
 
     /** Not while looking back: it would take back moves that aren't on screen. */
-    val canUndo: Boolean get() = !lookingBack && board.moves.isNotEmpty()
+    val canUndo: Boolean get() = !lookingBack && openReviewId == null && board.moves.isNotEmpty()
 
     fun undo() {
         if (!canUndo) return
@@ -572,7 +618,7 @@ class AppController(
 
     /** Brings [shown] and its insight in line with the game and [viewedPly]. */
     private fun refreshShown() {
-        shown = viewedPly?.let { snapshotAt(it) } ?: board
+        shown = line?.let { lineSnapshot(it) } ?: viewedPly?.let { snapshotAt(it) } ?: board
         // Analysed positions show their eval at once, so stepping through a game doesn't flicker.
         currentInsight = currentInsight?.takeIf { it.fen == shown.fen } ?: analyzer.cached(shown.fen)
         if (currentInsight == null) refreshEval()
@@ -584,8 +630,11 @@ class AppController(
     )
 
     /** The game as it stood after its first [ply] moves. */
-    private fun snapshotAt(ply: Int): BoardUi {
-        val moves = game.moves.take(ply)
+    private fun snapshotAt(ply: Int): BoardUi = snapshotOf(game.moves.take(ply))
+
+    private fun lineSnapshot(line: LineView): BoardUi = snapshotOf(game.moves.take(line.start) + line.moves.take(line.step))
+
+    private fun snapshotOf(moves: List<MoveRecord>): BoardUi {
         val fens = listOf(game.startFen) + moves.map { it.fenAfter }
         val position = Position(fens.last())
         return BoardUi(
@@ -625,12 +674,151 @@ class AppController(
     }
 
     private fun answer(question: String) {
-        val at = shown
+        // In a review the question is about the moment on screen: the position right after its move.
+        val at = openReview?.review?.momentOf(reviewChapter)?.takeIf { line != null || shown.moves.size == it.ply }?.let { snapshotAt(it.ply + 1) } ?: shown
         coachJob = launchCoach(EntryKind.ANSWER, "Coach", aboutPlies = at.moves.size) {
             val brief = briefFor(at)
             brief to session.question(brief, question, playerColor(at).displayName)
         }
     }
+
+    // game review
+
+    /** Whether there's a game to review: the opponent's first move alone isn't one. */
+    val canReviewGame: Boolean get() = board.moves.any { isStudentMove(it) }
+
+    /** The finished review of the game as it stands now, if there is one. */
+    val currentReview: CoachEntry?
+        get() = coachEntries.lastOrNull { it.kind == EntryKind.GAME_REVIEW && it.coversPlies == board.moves.size && !it.retryable }
+
+    /** Opens the review of the game so far, writing one first if it's new. */
+    fun reviewGame() {
+        if (!canReviewGame) return
+        currentReview?.let { return openReview(it.id) }
+        pendingReview?.cancel()
+        // An earlier try that failed makes way.
+        coachEntries.removeAll { it.kind == EntryKind.GAME_REVIEW && !it.streaming && it.coversPlies == board.moves.size }
+        val at = board
+        val upTo = at.moves.size
+        val title = if (at.status.isOver) "Game Review" else "Review up to ${at.moves.last().numberedSan}"
+        coachJob = launchCoach(EntryKind.GAME_REVIEW, title, coversPlies = upTo, onDone = { reviewedPlies = maxOf(reviewedPlies, upTo) }) { entryId ->
+            update(entryId) { it.copy(status = "Reading the game") }
+            // Right after the start, wait for the engine rather than review without it.
+            while (engineStatus is EngineStatus.Starting) delay(50)
+            val insights = at.moves.mapIndexed { i, move ->
+                update(entryId) { it.copy(status = "Reading move ${i + 1} of $upTo") }
+                insightFor(move)
+            }
+            val play = settings.play
+            val student = play.playerColor.takeIf { play.vsEngine }
+            val moments = KeyMoments.pick(insights, student, at.status.isOver)
+            val review = GameReview.of(insights, moments, play.playerColor)
+            update(entryId) { it.copy(review = review, status = "Writing the review") }
+            // The moments are worth replaying even when there's no model to write about them.
+            configProblem()?.let { throw IllegalStateException(it) }
+            val brief = briefBuilder.buildGame(GameBriefInput(student, insights, moments, at.status, opponentDescription(), at.opening))
+            brief to session.reviewGame(
+                brief,
+                span = if (at.status.isOver) "the whole game" else "the game so far, up to ${at.moves.last().numberedSan},",
+                outline = ReviewText.outline(review.moments.map { it.title }),
+                player = student?.displayName ?: "both sides",
+                tag = entryId,
+            )
+        }
+        openReview(coachEntries.last().id)
+    }
+
+    /** Shows a game review in place of the chat, from its start. */
+    fun openReview(id: Long) {
+        if (coachEntries.none { it.id == id && it.kind == EntryKind.GAME_REVIEW }) return
+        openReviewId = id
+        showChapter(0)
+    }
+
+    /** Back to the chat, and to the game as it stands. */
+    fun closeReview() {
+        if (openReviewId == null) return
+        openReviewId = null
+        view(game.moves.size)
+    }
+
+    /** Opens a part of the review, with the position it's about on the board. */
+    fun showChapter(chapter: Int) {
+        val entry = openReview ?: return
+        val review = entry.review
+        val target = chapter.coerceIn(0, (review?.chapterCount ?: 1) - 1)
+        view(review?.plyOf(target) ?: 0)
+        reviewChapter = target
+    }
+
+    /** Plays the moves one by one up to the next moment; while a better line is shown, plays that. */
+    fun toggleReplay() {
+        if (replaying) return stopReplay()
+        val end = openReview?.review?.plies ?: return
+        val l = line
+        if (l != null && l.step >= l.moves.size) showLine(l.copy(step = 1))
+        else if (l == null && shown.moves.size >= end) showChapter(0)
+        replaying = true
+        replayJob = scope.launch {
+            while (true) {
+                delay(REPLAY_STEP_MS)
+                val review = openReview?.review ?: break
+                val showing = line
+                if (showing != null) {
+                    if (showing.step < showing.moves.size) showLine(showing.copy(step = showing.step + 1))
+                    playMoveSound()
+                    if (showing.step + 1 >= showing.moves.size) break
+                } else {
+                    val next = shown.moves.size + 1
+                    if (next > review.plies) break
+                    showPly(next)
+                    playMoveSound()
+                    if (next == review.plies) reviewChapter = review.chapterCount - 1
+                    if (next == review.plies || review.moments.any { it.ply == next }) break
+                }
+            }
+            replaying = false
+        }
+    }
+
+    private fun stopReplay() {
+        replayJob?.cancel()
+        replaying = false
+    }
+
+    /** Plays the engine's better line for a moment on the board, or goes back to the game. */
+    fun toggleBetterLine() {
+        val moment = openReview?.review?.momentOf(reviewChapter) ?: return
+        if (line != null) return view(moment.ply)
+        val before = snapshotAt(moment.ply)
+        val game = Game(before.fen)
+        for (uci in moment.better) if (game.play(uci) == null) break
+        val moves = game.moves.map { it.copy(ply = moment.ply + it.ply) }
+        if (moves.isEmpty()) return
+        stopReplay()
+        viewedPly = moment.ply
+        showLine(LineView(moment.ply, moves, step = 1))
+        if (moves.size > 1) toggleReplay()
+    }
+
+    private fun showLine(new: LineView) {
+        line = new
+        refreshShown()
+    }
+
+    /** At a moment of the review: its move, and the better one if there was one. */
+    val boardArrows: List<BoardArrow>
+        get() {
+            val moment = momentOnBoard ?: return emptyList()
+            return listOfNotNull(
+                board.moves.getOrNull(moment.ply)?.let { BoardArrow(it.move, BoardArrow.Kind.PLAYED) },
+                moment.better.firstOrNull()?.let { BoardArrow(UciMove.parse(it), BoardArrow.Kind.BETTER) },
+            )
+        }
+
+    /** The review's moment whose position, from before its move, is on the board. */
+    val momentOnBoard: ReviewMoment?
+        get() = openReview?.review?.momentOf(reviewChapter)?.takeIf { line == null && shown.moves.size == it.ply }
 
     /**
      * Asks again for a reply that failed, was stopped or was cut off: the
@@ -648,12 +836,13 @@ class AppController(
         when (entry.kind) {
             EntryKind.ANSWER -> coachEntries.getOrNull(index - 1)?.takeIf { it.kind == EntryKind.QUESTION }?.let { answer(it.text) }
             EntryKind.POSITION_REVIEW -> reviewPosition()
+            EntryKind.GAME_REVIEW -> reviewGame()
             EntryKind.MOVE_REVIEW ->
                 if (unreviewed) {
                     pendingReview?.cancel()
                     startLiveReview()
                 } else reviewLastMove()
-            else -> {}
+            EntryKind.QUESTION -> {}
         }
     }
 
@@ -664,6 +853,7 @@ class AppController(
 
     fun clearChat() {
         stopCoach()
+        closeReview()
         session.clear()
         coachEntries.clear()
         scheduleSave()
@@ -729,7 +919,8 @@ class AppController(
                 ).joinToString(", ")
             }
             try {
-                configProblem()?.let { throw IllegalStateException(it) }
+                // A game review checks this itself, once it has found its moments.
+                if (kind != EntryKind.GAME_REVIEW) configProblem()?.let { throw IllegalStateException(it) }
                 val (brief, flow) = prepare(id)
                 prepared = System.currentTimeMillis()
                 update(id) { it.copy(prompt = brief, status = "Thinking") }
@@ -803,16 +994,20 @@ class AppController(
         showCurrentLines: Boolean = true,
     ): String {
         val player = reviewed?.move?.color ?: playerColor(at)
+        return briefBuilder.build(
+            BriefInput(player, at.moves, game.startFen, current, reviewed, reply, opponentDescription(), batch, showCurrentLines, opening = at.opening, gameStatus = at.status),
+        )
+    }
+
+    /** Who the opponent is and how it plays, for the coach; null in free play. */
+    private fun opponentDescription(): String? {
         val play = settings.play
-        val opponent = when (play.opponent) {
+        return when (play.opponent) {
             Opponent.STOCKFISH -> "Stockfish limited to about ${play.engineElo} Elo, so it can make weaker moves on purpose"
             Opponent.MAIA -> "Maia, a neural network trained on people's games, playing like a person rated about ${play.maiaElo}. " +
                 "Its mistakes are the natural ones people of that rating make, not weaker moves on purpose"
             Opponent.FREE_PLAY -> null
         }
-        return briefBuilder.build(
-            BriefInput(player, at.moves, game.startFen, current, reviewed, reply, opponent, batch, showCurrentLines, opening = at.opening, gameStatus = at.status),
-        )
     }
 
     /** Why the coach can't be asked yet, in words for the user. */
@@ -1094,5 +1289,10 @@ class AppController(
         opponentEngine?.close()
         maia?.close()
         http.close()
+    }
+
+    private companion object {
+        /** The pace of a replay: time to take in each move. */
+        const val REPLAY_STEP_MS = 950L
     }
 }

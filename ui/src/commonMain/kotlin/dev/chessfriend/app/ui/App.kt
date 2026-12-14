@@ -135,13 +135,16 @@ private fun WideLayout(controller: AppController, engineShown: Boolean, toggleEn
     BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)) {
         val gap = 16.dp
         val showSide = maxWidth >= 1150.dp
+        val short = maxHeight < 500.dp
         val sideWidth = 210.dp
         val coachWidth = (maxWidth * 0.38f).coerceIn(340.dp, 600.dp)
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
             // A press here ends typing in the coach's question field, so the arrow keys step through the moves again.
-            BoardColumn(controller, compact = !showSide, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight().clearFocusOnPress())
+            BoardColumn(controller, compact = !showSide, short = short, engineShown, toggleEngine, onPastePgn, modifier = Modifier.weight(1f).fillMaxHeight().clearFocusOnPress())
             if (showSide) SideColumn(controller, engineShown, toggleEngine, Modifier.width(sideWidth).fillMaxHeight().clearFocusOnPress())
-            CoachPanel(controller, onOpenSettings = onOpenSettings, onManageCoaches = onManageCoaches, modifier = Modifier.width(coachWidth).fillMaxHeight())
+            val panel = Modifier.width(coachWidth).fillMaxHeight()
+            if (controller.openReview != null) ReviewPanel(controller, panel)
+            else CoachPanel(controller, onOpenSettings = onOpenSettings, onManageCoaches = onManageCoaches, modifier = panel)
         }
     }
 }
@@ -177,9 +180,11 @@ private fun Modifier.clearFocusOnPress(): Modifier {
 }
 
 @Composable
-private fun BoardColumn(controller: AppController, compact: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, onPastePgn: () -> Unit, modifier: Modifier) {
+private fun BoardColumn(controller: AppController, compact: Boolean, short: Boolean, engineShown: Boolean, onToggleEngine: () -> Unit, onPastePgn: () -> Unit, modifier: Modifier) {
     val board = controller.shown
     val settings = controller.settings
+    // In a low window, such as a phone on its side, a review gives the board the room of the move strip: its graph steps too.
+    val lowReview = short && controller.openReview != null
     Column(modifier) {
         // Takes all spare height (the board stays at its top), so the controls sit at the bottom of the window.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -190,7 +195,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
             val rim = 26.dp
             val side = minOf(maxWidth - barSpace, maxHeight - statusHeight - statusGap - rim * 2).coerceAtLeast(0.dp)
             val topColor = if (controller.flipped) Color.WHITE else Color.BLACK
-            Column(Modifier.width(side + barSpace)) {
+            Column(Modifier.width(if (lowReview) maxWidth else side + barSpace)) {
                 // As wide as the board, so the engine name lines up with the board's right edge.
                 StatusLine(controller, Modifier.fillMaxWidth().height(statusHeight))
                 Spacer(Modifier.height(statusGap))
@@ -209,18 +214,19 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
                             showLegalMoves = settings.board.showLegalMoves,
                             onMove = controller::onUserMove,
                             modifier = Modifier.size(side),
+                            arrows = controller.boardArrows,
                         )
                     }
                 }
             }
         }
-        if (compact) {
+        if (compact && !lowReview) {
             // No room for the moves column: a one-line strip under the board instead.
             Spacer(Modifier.height(8.dp))
             MoveStrip(controller, engineShown, onToggleEngine)
         }
         Spacer(Modifier.height(12.dp))
-        GameBar(controller, onPastePgn)
+        if (controller.openReview != null) ReviewBar(controller, oneRow = short) else GameBar(controller, onPastePgn)
     }
 }
 
@@ -228,6 +234,7 @@ private fun BoardColumn(controller: AppController, compact: Boolean, engineShown
 private fun StatusLine(controller: AppController, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         TurnBadge(turnStateOf(controller))
+        ArrowLegend(controller.boardArrows, Modifier.padding(start = 12.dp))
         val problem = controller.engineProblem
         val isError = problem != null
         val engineText = problem ?: (controller.engineStatus as? EngineStatus.Ready)?.name ?: "Starting engine"
@@ -337,7 +344,7 @@ private fun SideColumn(controller: AppController, engineShown: Boolean, onToggle
     Column(modifier) {
         OpeningLabel(controller.shown.opening, Modifier.fillMaxWidth().padding(bottom = 8.dp))
         SectionTitle("Moves")
-        MoveList(controller.board.moves, controller.moveClasses, controller.shown.moves.size, controller::view, Modifier.weight(1f).fillMaxWidth())
+        MoveList(controller.board.moves, controller.moveClasses, controller.shownPlies, controller::view, Modifier.weight(1f).fillMaxWidth())
         StepArrows(controller.canStepBack, controller.canStepForward, controller::stepBack, controller::stepForward, Modifier.fillMaxWidth().padding(vertical = 6.dp))
         SectionTitle("Engine", expanded = engineShown, onToggle = onToggleEngine)
         if (engineShown) EngineLines(controller.currentInsight, Modifier.fillMaxWidth())
